@@ -1,0 +1,121 @@
+# orca-office
+
+One small view of what all your AI agents do in [Orca](https://github.com/stablyai/orca).
+
+This is an unofficial tool for Orca. The makers of Orca do not maintain it or endorse it.
+
+Orca is an app that runs several AI coding agents at the same time. With many agents, it is easy to lose track of them. This tool puts them in one list, so you see who waits for you.
+
+![A drawing of an office with a Shiba Inu at each desk. Each desk is one agent. The data is invented.](docs/web-1440.png)
+
+The web page in a browser, with invented data.
+
+## What it shows
+
+- **Waits for you:** questions and agents that need your answer.
+- **Projects:** how far each project is, from small files that you or your agents write.
+- **Departments:** the agents in groups (for example Build or Review), with what each one does. Each agent is Working, Quiet, Waits for you, or Not known.
+
+## What works now, and what comes next
+
+| Part | State |
+|---|---|
+| A panel in the right sidebar of Orca | Works |
+| The web page with the Shiba office, on a local web server | Works |
+| Start of the server at login | Next version |
+
+## Start
+
+You need macOS, Orca 1.4.320 or later with plugins on, and Node.js. It was developed with Orca 1.4.321 and Node 26. Other systems are not tested.
+
+1. Get the files and make your config file:
+
+   ```sh
+   git clone https://github.com/emmanuelwunjc/orca-office.git
+   cd orca-office
+   mkdir -p ~/.orca/office-panel
+   cp -n config.example.json ~/.orca/office-panel/config.json
+   ```
+
+2. Change the names in `~/.orca/office-panel/config.json` to your bots and projects.
+3. Install the plugin. In this folder, run:
+
+   ```sh
+   orca plugin install "$PWD"
+   ```
+
+4. Orca does not install it yet. It shows the access that the plugin gets, and a command with `--approve`. Read the access, then run that command.
+
+**The plugin has the full access of your user account.** Orca has no limited permission for a plugin of this type. "It only reads" is a promise of this code.
+
+### The web page (optional)
+
+```sh
+node src/web/main.js                     # start. Ctrl+C stops it
+OFFICE_PORT=4800 node src/web/main.js    # a different port
+```
+
+The page shows what waits for you, the project bars, and rooms with nine desks. A click on a desk shows the details. It asks for new data every 16 seconds, only while you can see it. A line at the top says when the data is old.
+
+The data needs a key, because other accounts on your computer can reach a local port. The first start makes the key. This command copies your bookmark, with the key, to the clipboard. If you set `OFFICE_PORT`, put that port in the command.
+
+```sh
+printf 'http://127.0.0.1:4747/#%s' "$(cat ~/.orca/office-panel/web-key)" | pbcopy
+```
+
+The browser keeps the key in its history and bookmarks, and browser sync can copy it to your other computers. When the server does not run, another account can listen on the port, and your bookmark then gives it the key. For a new key, stop the server, run `rm ~/.orca/office-panel/web-key`, start the server, and make a new bookmark.
+
+## What it reads
+
+- Three read-only Orca commands: `orca worktree ps`, `orca bot list` and `orca bot item list`. These give agent states, task titles, the last request to a bot, and open items.
+- `~/.orca/office-panel/config.json`: your names. The key `ticketPrefixes` (for example `["K"]`) names your ticket codes. A title `K62: fix the date` then shows "Fix the date" on the desk, and `K62` on the small line.
+- `~/.orca/office-panel/progress/<project>.json`: one file for each project in your config.
+
+It writes two things: the key file `~/.orca/office-panel/web-key`, and (in Orca) the names of the blocks that you have open.
+
+**The code of this tool sends no data off your computer.** It has no internet address. Its only network connection is between your browser and the local server. The web server listens only on `127.0.0.1`, which is your own computer. The command list is in `src/collect.js`, and a test in `tests/collect.test.js` checks the network code. Orca itself is a different program: the `orca` commands can ask computers that you paired with Orca.
+
+### Progress files
+
+```json
+{"project":"Lighthouse","goal":"First release","done":9,"total":20,"unit":"tasks","updatedAt":"2026-01-15T14:05:00Z"}
+{"project":"Year Book","state":"Almost complete","updatedAt":"2026-01-15T13:40:00Z"}
+```
+
+Each line is one full file. The file name is the name in the `progress` list of your config, for example `Year Book.json`.
+
+## Tests
+
+```sh
+node --test
+orca plugin test .
+orca plugin validate .
+orca plugin inspect .
+node tests/make-preview.js preview.html    # one page of the panel, with invented data
+node tests/serve-demo.js 30                # the web page with 30 invented agents: http://127.0.0.1:4748/#demo
+```
+
+## Remove
+
+```sh
+orca plugin uninstall local.office-panel   # a folder install has the publisher "local"
+rm -r ~/.orca/office-panel                 # also deletes your config, key and progress files
+```
+
+Then delete the `orca-office` folder.
+
+## Files
+
+| File | Job |
+|---|---|
+| `src/collect.js` | Runs the Orca commands, reads the local files, keeps the last good reply |
+| `src/model.js` | Raw data, config and time give the panel model |
+| `src/render.js` | The model gives escaped HTML and the CSS |
+| `plugin/`, `orca-plugin.json` | The sidebar panel |
+| `src/web/server.js`, `key.js`, `main.js` | The web server and its key |
+| `src/web/page.js`, `client.js`, `style.css` | The web page |
+| `src/web/scene.mjs`, `dog.mjs` | The desk drawing and the Shiba |
+
+## License
+
+[MIT](LICENSE). The code and the drawings were made for this project. It has no third-party packages.

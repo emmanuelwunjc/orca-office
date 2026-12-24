@@ -1,0 +1,15 @@
+{
+  "manifestVersion": 2,
+  "id": "office-panel",
+  "name": "Office panel",
+  "version": "0.1.0",
+  "description": "What all agents do, in the right sidebar. It only reads.",
+  "engines": { "orca": ">=1.4.320" },
+  "execution": "trusted-worker",
+  "pluginApi": 1,
+  "main": "plugin/worker.js",
+  "contributes": {
+    "panels": [{ "id": "office-panel", "title": "Office", "icon": "activity", "entry": "plugin/panel.html" }]
+  },
+  "capabilities": [{ "kind": "storage:own" }]
+}

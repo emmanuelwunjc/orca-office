@@ -1,0 +1,9 @@
+{
+  "quiet_minutes": 20,
+  "departments": ["Leads", "Build", "Review", "QA", "Security", "Release", "Cloud", "Communication", "Intake"],
+  "bots": { "Checker": "Review", "Shipper": "Release" },
+  "titleWords": { "review": "Review", "audit": "Review", "security": "Security", "release": "Release" },
+  "projects": { "lighthouse-repo": "Lighthouse" },
+  "progress": ["Lighthouse", "Year Book"],
+  "ticketPrefixes": ["K"]
+}

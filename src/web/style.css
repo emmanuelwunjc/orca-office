@@ -1,0 +1,130 @@
+/* The office page. Light only. Colors and sizes are tokens. */
+:root {
+  color-scheme: light;
+  --color-paper: oklch(98.5% .005 85); --color-paper-2: oklch(95.5% .008 85); --color-ink: oklch(22% .02 260); --color-soft: oklch(40% .025 260);
+  --color-wall: oklch(52% .025 260); --color-accent: oklch(48% .16 255); --color-wood: oklch(52% .08 62); --color-desk: oklch(86% .06 72);
+  --color-grain: oklch(22% .02 260 / .07);
+  --color-red: oklch(47% .17 27); --color-red-bg: oklch(91% .05 25);
+  --color-yellow: oklch(48% .1 75); --color-yellow-bg: oklch(93% .11 92);
+  --color-green: oklch(46% .11 152); --color-green-bg: oklch(94% .045 155);
+  --color-gray: oklch(44% .02 260); --color-gray-bg: oklch(91% .008 260);
+  --font-body: "Avenir Next", "Avenir", sans-serif;
+  --text: .9375rem; --text-small: .875rem; --text-title: 1.25rem; --text-head: 1rem;
+  --desk-text: clamp(.8125rem, 5.8cqi, 1.125rem);
+  --space-3xs: .25rem; --space-2xs: .5rem; --space-xs: .75rem; --space-sm: 1rem;
+  --radius: .5rem; --rail: 17rem; --band: 11.5rem; --rail-rest: 20rem; --head: 6rem; --peek: 32dvh;
+  --wall: .5rem; --partition: .25rem; --ring: .3rem; --hair: 1px; --rim: 2px; --bar: .75rem;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { overflow-x: clip; }
+body { background: var(--color-paper); color: var(--color-ink); font: 500 var(--text)/1.3 var(--font-body); overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+h1 { font-size: var(--text-title); font-weight: 700; }
+h2 { font-size: var(--text-head); font-weight: 700; }
+.meta { color: var(--color-soft); font-size: var(--text-small); }
+ul { list-style: none; }
+[hidden] { display: none !important; }
+
+/* Two or more rooms: a band on top, rooms side by side below. */
+#app { height: 100dvh; padding: var(--space-xs) var(--space-sm) var(--space-sm); display: grid; gap: var(--space-2xs) var(--space-sm);
+  grid-template:
+    "head head head" auto
+    "line line line" auto
+    "waits projects details" var(--band)
+    "floor floor floor" minmax(0, 1fr)
+    / minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1.2fr); }
+header { grid-area: head; display: flex; flex-wrap: wrap; gap: var(--space-xs); align-items: baseline; justify-content: space-between; }
+[data-part="head"] { flex: 1; display: flex; flex-wrap: wrap; gap: var(--space-xs); align-items: baseline; }
+[data-part="head"] [data-key="head"] { margin-inline-start: auto; }
+.error { color: var(--color-red); font-weight: 700; }
+#line { grid-area: line; border: var(--rim) solid var(--color-red); border-radius: var(--radius); padding: var(--space-3xs) var(--space-2xs); font-weight: 700; }
+.waits { grid-area: waits; }
+.projects { grid-area: projects; }
+#details { grid-area: details; }
+.waits, .projects, #details { min-height: 0; overflow: auto; display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: var(--space-3xs); }
+[data-part="waits"], [data-part="projects"] { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-3xs); }
+.floor { grid-area: floor; min-width: 0; min-height: 0; overflow: auto; container-type: size; }
+/* A separate grid, so that cqi and cqb measure the floor area. */
+.rooms { display: grid; align-content: start; justify-content: center; gap: var(--space-sm); grid-template-columns: repeat(2, min(calc(50cqi - var(--space-sm) / 2), 100cqb)); }
+/* One room: a rail on the left, one large room. */
+#app.one {
+  grid-template:
+    "head head" auto
+    "line line" auto
+    "waits floor" auto
+    "projects floor" auto
+    "details floor" minmax(0, 1fr)
+    / minmax(var(--rail), 1fr) min(calc(100dvh - var(--head)), 100vw - var(--rail-rest)); }
+#app.one .rooms { grid-template-columns: min(100cqi, 100cqb); justify-content: end; }
+
+/* One room: walls with a door, one floor, partitions between nine places. */
+.room { position: relative; aspect-ratio: 1; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: repeat(3, minmax(0, 1fr)); border: var(--wall) solid var(--color-wall); border-radius: var(--radius); background: var(--color-paper-2); }
+.room::after { content: ""; position: absolute; bottom: calc(-1 * var(--wall)); left: 41%; width: 18%; height: var(--wall); background: var(--color-paper); border-inline: var(--partition) solid var(--color-ink); }
+.cell { position: relative; min-width: 0; min-height: 0; overflow: hidden; container-type: size; display: grid; background: var(--color-paper-2); }
+/* Partitions stop short of the corners, so the floor stays one floor. */
+.cell::before, .cell::after { content: ""; position: absolute; background: var(--color-wall); pointer-events: none; border-radius: 99px; }
+.cell:not(:nth-child(3n))::after { right: 0; top: 7%; bottom: 7%; width: var(--partition); }
+.cell:nth-child(-n+6)::before { bottom: 0; left: 7%; right: 7%; height: var(--partition); }
+.desk, .free .place {
+  --floor: repeating-linear-gradient(90deg, transparent 0 24.6cqi, var(--color-grain) 24.6cqi 25cqi), repeating-linear-gradient(0deg, transparent 0 24.6cqi, var(--color-grain) 24.6cqi 25cqi);
+  width: 100%; height: 100%; min-width: 0; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto 5cqb; padding: 4cqb 4cqi 0; font-size: var(--desk-text); background: var(--floor), var(--bg, var(--color-paper-2)); }
+.desk { font-family: inherit; font-weight: inherit; line-height: inherit; color: var(--color-ink); border: 0; text-align: left; cursor: pointer; }
+.desk:hover { filter: brightness(.97); }
+.desk:active { filter: brightness(.93); }
+.desk[aria-pressed="true"] { outline: var(--ring) solid var(--color-accent); outline-offset: calc(-2 * var(--ring)); }
+.desk:focus-visible { outline: var(--ring) dashed var(--color-ink); outline-offset: calc(-2 * var(--ring)); }
+.top { display: flex; justify-content: space-between; gap: var(--space-3xs); font-size: .85em; white-space: nowrap; line-height: 1.2; padding-inline: 2cqi; }
+.dept { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.mark { font-weight: 700; color: var(--c); }
+.mark span { font-size: 1.3em; line-height: 0; }
+/* The work is written on the desk itself. The legs are the last grid row. */
+.front { min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: .1em; padding: 1.5cqb 3cqi; background: var(--color-desk); border: var(--rim) solid var(--color-wood); border-top: 0; border-radius: 0 0 var(--radius) var(--radius); }
+.task { font-weight: 700; line-height: 1.18; height: 3.54em; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; }
+.project { font-size: .85em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.2; }
+.legs { margin-inline: 5cqi; border-inline: var(--ring) solid var(--color-wood); }
+.red { --c: var(--color-red); --bg: var(--color-red-bg); }
+.yellow { --c: var(--color-yellow); --bg: var(--color-yellow-bg); }
+.green { --c: var(--color-green); --bg: var(--color-green-bg); }
+.gray { --c: var(--color-gray); --bg: var(--color-gray-bg); }
+.free { --c: var(--color-wall); }
+.free .scene, .free .front { opacity: .5; }
+
+/* An old page: desks are gray and say "Not known". A desk that waits stays red. */
+.mark.was { display: none; }
+#app[data-old] :is(.desk, .detail):not(.red) { --c: var(--color-gray); --bg: var(--color-gray-bg); }
+#app[data-old] :is(.desk, .detail):not(.red) .scene { filter: grayscale(1); }
+#app[data-old] :is(.desk, .detail):not(.red) .mark { display: none; }
+#app[data-old] :is(.desk, .detail):not(.red) .mark.was { display: inline; }
+
+.scene { width: 100%; height: 100%; min-height: 0; }
+.scene path, .scene circle, .scene rect { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.scene .desktop { stroke: var(--color-wood); stroke-width: 7; stroke-linecap: butt; }
+.scene .chair { fill: var(--color-wall); stroke: var(--color-ink); stroke-width: 2; }
+.scene .monitor { fill: var(--color-paper); stroke: var(--color-ink); stroke-width: 4; }
+.scene .stand { stroke: var(--color-ink); stroke-width: 4; }
+.scene .code { stroke: var(--c); stroke-width: 3; }
+.scene .mug { fill: var(--color-paper); stroke: var(--color-ink); stroke-width: 3; }
+.scene .paper { fill: var(--color-paper); stroke: var(--color-soft); stroke-width: 2; }
+.scene .lamp { stroke: var(--color-ink); stroke-width: 4; }
+.scene .keys { stroke: var(--color-ink); stroke-width: 5; }
+
+.wait { background: var(--color-red-bg); border: var(--hair) solid var(--color-red); border-radius: var(--radius); padding: var(--space-3xs) var(--space-2xs); }
+.bar p:first-child { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-2xs); }
+.bar + .bar { margin-top: var(--space-3xs); }
+progress { display: block; width: 100%; height: var(--bar); appearance: none; border: var(--hair) solid var(--color-wall); border-radius: 99px; overflow: clip; background: var(--color-paper); }
+progress::-webkit-progress-bar { background: transparent; }
+progress::-webkit-progress-value { background: var(--color-accent); }
+#details { align-self: start; max-height: 100%; border: var(--rim) solid var(--color-accent); border-radius: var(--radius); padding: var(--space-2xs) var(--space-xs); }
+.detail { display: grid; gap: var(--space-3xs); }
+
+@media (max-width: 60rem) {
+  #app, #app.one { height: auto; grid-template: "head" auto "line" auto "waits" auto "projects" auto "floor" auto "details" auto / minmax(0, 1fr); }
+  .floor { container-type: inline-size; overflow: visible; }
+  .rooms, #app.one .rooms { grid-template-columns: minmax(0, 1fr); }
+  .waits, .projects { overflow: visible; }
+  #details { position: sticky; bottom: var(--space-2xs); background: var(--color-paper); max-height: var(--peek); }
+}
+/* Very small squares (phone): the task text moves to the details. */
+@container (max-width: 9rem) {
+  .front, .dept { display: none; }
+  .desk, .free .place { grid-template-rows: auto minmax(0, 1fr) 0 0; }
+}
