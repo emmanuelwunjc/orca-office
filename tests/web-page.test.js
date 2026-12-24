@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { buildModel } from '../src/model.js';
 import { page, splitTitle } from '../src/web/page.js';
 import { dog, dogCss } from '../src/web/dog.mjs';
-import { line, send } from '../src/web/client.js';
+import { line, noReply, send } from '../src/web/client.js';
 import { INTERVALS } from '../src/collect.js';
 import { NOW, MIN, CONFIG, agent, worktree, item, raw } from './fixtures/make.js';
 
@@ -187,4 +187,18 @@ test('the browser sends the key from the address, and only printable text', () =
   for (const hash of ['', '#', '#ké', '# a']) assert.deepEqual(send(hash), {}, hash);
   const text = readFileSync(new URL('../src/web/client.js', import.meta.url), 'utf8');
   assert.doesNotMatch(text, /location\.(hash|href|search)\s*=|location\.(assign|replace)|pushState|replaceState\([^)]*,[^)]*,/);
+});
+
+test('a slow first build keeps "Reading."; a server that does not answer is still named', () => {
+  const start = { answeredAt: null, dataAt: null, failure: null };
+  const say = (state) => line(state, NOW, 16000);
+  const limit = new DOMException('the time limit', 'TimeoutError');
+  const refused = new TypeError('Failed to fetch');
+  const slow = noReply(start, limit);
+  assert.equal(say(slow), 'Reading.');
+  assert.equal(say(noReply(slow, limit)), 'The server does not answer. No data yet.', 'two time limits');
+  assert.equal(say(noReply(start, refused)), 'The server does not answer. No data yet.');
+  assert.equal(say(noReply(slow, refused)), 'The server does not answer. No data yet.');
+  const answered = { answeredAt: NOW, dataAt: NOW, failure: null };
+  assert.match(say(noReply(answered, limit)), /^The server does not answer\. Last good data/);
 });

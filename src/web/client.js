@@ -22,6 +22,13 @@ export function line({ answeredAt, dataAt, failure }, now, every) {
   return failure === 'refused' ? what : `${what} No data yet.`;
 }
 
+// The state after a request with no reply. The first build of the data can need more than one
+// time limit, so the first limit before the first answer keeps "Reading.".
+export function noReply(state, error) {
+  const slow = error?.name === 'TimeoutError' && state.answeredAt === null && !state.slow;
+  return slow ? { ...state, slow: true } : { ...state, failure: 'unreached' };
+}
+
 // The request header with the key from the part of the address after "#".
 export function send(hash) {
   const key = hash.slice(1);
@@ -113,8 +120,8 @@ if (typeof document !== 'undefined') {
         const failure = reply.headers.get('x-office-agents') === 'failed' ? 'agents' : null;
         state = { answeredAt: Date.now(), dataAt: dataAt ?? state.dataAt, failure };
       }
-    } catch {
-      state = { ...state, failure: 'unreached' };
+    } catch (error) {
+      state = noReply(state, error);
     } finally {
       busy = false;
       paint();
