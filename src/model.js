@@ -37,25 +37,37 @@ function sourceRow(name, source, interval, now, complete) {
 const mapped = (config, name) => (text(name) ? own(config.projects, name) ?? name : null);
 const projectOf = (config, worktree) => mapped(config, worktree.botHome === true ? worktree.bot : worktree.repo);
 
-function departmentOf(config, worktree, agent) {
-  const byBot = own(config.bots, worktree.bot);
-  if (byBot) return byBot;
-  if (worktree.botHome === true) return 'Leads';
-  if (!agent.parentPaneKey) return 'Other';
-  const title = (text(agent.taskTitle) ?? '').toLowerCase();
-  const word = Object.keys(config.titleWords ?? {}).find((w) => title.includes(w.toLowerCase()));
-  if (word) return config.titleWords[word];
-  return worktree.bot ? 'Build' : 'Other';
+const NOT_SURE = 'Not sure';
+const START_WORD = /^\[([^\]]*)\]\s+(\S[\s\S]*)$/; // "[Word] Short title"
+
+// The configured department in the start text, and the title without it. Leads is only for bot home chats.
+function startWord(config, title) {
+  const [, word, rest] = START_WORD.exec(title?.trim() ?? '') ?? [];
+  const department = word && list(config.departments)
+    .find((name) => name !== 'Leads' && name.toLowerCase() === word.toLowerCase());
+  return department ? { department, title: rest } : null;
 }
 
-function sentenceOf(department, agent, items) {
+// The department of an agent, and its start text as the page shows it.
+function placeOf(config, worktree, agent) {
+  const byBot = own(config.bots, worktree.bot);
+  const title = text(agent.taskTitle);
+  if (worktree.botHome === true) return { department: byBot || 'Leads', title };
+  const start = startWord(config, title);
+  if (start) return start;
+  const lower = (title ?? '').toLowerCase();
+  const word = Object.keys(config.titleWords ?? {}).find((w) => lower.includes(w.toLowerCase()));
+  return { department: byBot || (word && config.titleWords[word]) || NOT_SURE, title };
+}
+
+function sentenceOf(department, title, agent, items) {
   if (department === 'Leads') {
     const [newest] = items
       .filter((i) => i.status === 'in_progress' && i.chat?.id === agent.orcaSessionId && text(i.title))
       .sort((a, b) => (time(b.updatedAt) ?? 0) - (time(a.updatedAt) ?? 0));
     if (newest) return newest.title;
   }
-  return text(agent.taskTitle) ?? text(agent.conversationName);
+  return title ?? text(agent.conversationName);
 }
 
 // The last request of a bot chat, only when it reads as a short title.
@@ -100,7 +112,7 @@ function agentRow(entry, now) {
 
 function departmentsOf(config, entries) {
   const names = [...new Set([...(config.departments ?? []), ...entries.map((e) => e.department)])]
-    .sort((a, b) => (a === 'Other') - (b === 'Other'));
+    .sort((a, b) => (a === NOT_SURE) - (b === NOT_SURE));
   return names.map((name) => {
     const mine = entries.filter((e) => e.department === name && e.agent.state !== 'done');
     const desks = mine.map((e) => e.desk);
@@ -164,12 +176,12 @@ export function buildModel(raw, rawConfig, nowMs) {
   const atWork = new Set(worktrees.flatMap((w) => w.agents).filter((a) => a.state !== 'done').map((a) => a.orcaSessionId).filter(Boolean));
 
   const entries = worktrees.flatMap((worktree) => worktree.agents.map((agent) => {
-    const department = departmentOf(config, worktree, agent);
+    const { department, title } = placeOf(config, worktree, agent);
     let status = statusOf(agent, quietMs, nowMs);
     if (!agentsSource.ok && status !== 'red') status = 'gray';
     const work = worktree.botHome === true
       ? homeWork(worktree.bot, agent, open, fresh, atWork)
-      : { sentence: sentenceOf(department, agent, items), from: null, more: 0 };
+      : { sentence: sentenceOf(department, title, agent, items), from: null, more: 0 };
     const desk = {
       key: text(agent.orcaSessionId) ?? text(agent.paneKey),
       project: projectOf(config, worktree),
@@ -221,6 +233,8 @@ export function buildModel(raw, rawConfig, nowMs) {
     waiting,
     projects,
     departments: departmentsOf(config, entries),
+    // Every configured department, also with no agent.
+    rooms: [...new Set(config.departments ?? [])].filter((name) => name !== NOT_SURE),
     sources: [agentsSource, botsSource, ...itemRows, ...hosts, ...progressRows],
   };
 }
