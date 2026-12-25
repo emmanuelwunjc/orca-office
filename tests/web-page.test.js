@@ -46,27 +46,123 @@ test('the model carries ticketPrefixes to the page', () => {
   const input = raw({ worktrees: [worktree([agent({ taskTitle: 'K5: draw the map' })])], config: { ...CONFIG, ticketPrefixes: ['K'] } });
   const text = html(input);
   assert.match(text, /class="task"><bdi>Draw the map<\/bdi>/);
-  assert.match(text, /class="project"><bdi>Lighthouse<\/bdi>, <bdi>K5<\/bdi>/);
+  assert.match(text, /class="sr">, <bdi>Lighthouse<\/bdi>, <bdi>K5<\/bdi></);
 });
 
-test('a desk per agent: a session id one time, nine places per room, waiting first', () => {
+const roomsOf = (text) => [...text.matchAll(/<section class="room([^"]*)" data-key="room:([^"]*?):\w+"/g)].map((m) => [m[2], m[1].trim()]);
+const roomText = (text, name) => plain(text.split(/(?=<section )/).find((part) => part.includes(`data-key="room:${name}:`))?.split('</section>')[0] ?? '');
+const builders = (count, over = {}) => Array.from({ length: count }, (_, i) => agent({ orcaSessionId: `s${i}`, taskTitle: '[Build] Add it', ...over }));
+const office = (agents, over = {}) => raw({ worktrees: [worktree(agents)], ...over });
+
+test('a desk per agent: a session id one time, waiting first', () => {
   const many30 = html(many(30));
   assert.equal(keys(many30).length, 30);
   assert.equal(new Set(keys(many30)).size, 30);
-  assert.equal(many30.match(/class="room"/g).length, 4);
-  assert.equal(many30.match(/class="cell free"/g).length, 6);
-  assert.match(many30, /data-view="many"/);
   const twice = raw({ worktrees: [worktree([agent(), agent({ state: 'waiting' })])] });
   assert.deepEqual(keys(html(twice)), ['session-1']);
   assert.match(html(twice), /class="desk red"/);
   const mixed = raw({ worktrees: [worktree([agent({ orcaSessionId: 'a' }), agent({ orcaSessionId: 'b', state: 'waiting' })])] });
   assert.deepEqual(keys(html(mixed)), ['b', 'a']);
-  assert.match(html(mixed), /data-view="one"/);
+});
+
+test('rooms: a wide Leads room, then open rooms in list order, then closed rooms; "Not sure" only with a desk', () => {
+  const lead = worktree([agent({ orcaSessionId: 'lead' })], { bot: 'Keeper', botHome: true });
+  const work = worktree([agent({ orcaSessionId: 'q', taskTitle: '[QA] Test it' }), ...builders(1)]);
+  const text = html(raw({ worktrees: [lead, work] }));
+  assert.deepEqual(roomsOf(text), [['Leads', 'lead'], ['Build', ''], ['QA', ''], ['Review', 'empty'], ['Security', 'empty'], ['Release', 'empty']]);
+  assert.match(roomText(text, 'Review'), /Review Closed/);
+  assert.match(roomText(text, 'Build'), /Build Make the parts/);
+  const unsure = html(raw({ worktrees: [worktree([agent()])] }));
+  assert.deepEqual(roomsOf(unsure).filter(([name]) => name === 'Not sure'), [['Not sure', '']]);
+  assert.doesNotMatch(html(office(builders(1))), /room:Not sure/);
+});
+
+test('all lead chats done: the Leads room stays open with no desk, never "Closed"', () => {
+  const done = worktree([agent({ state: 'done' })], { bot: 'Keeper', botHome: true });
+  const text = html(raw({ worktrees: [done] }));
+  assert.deepEqual(roomsOf(text)[0], ['Leads', 'lead']);
+  assert.doesNotMatch(roomText(text, 'Leads'), /Closed|Not known/);
+  assert.equal(keys(text).length, 0);
+});
+
+test('a partial or failed read: an empty room says "Not known", never "Closed", and there is no count', () => {
+  const partial = office(builders(2), { ps: { truncated: true } });
+  const failed = office(builders(2));
+  failed.agents = { ...failed.agents, failed: true };
+  for (const input of [partial, failed]) {
+    const text = html(input);
+    assert.match(roomText(text, 'Review'), /Review Not known/);
+    assert.doesNotMatch(plain(text), /Closed|\d+ agents?\b/);
+    assert.doesNotMatch(text, /data-key="tally"/);
+    assert.match(plain(text), /Waits for you \(0 or more\)/);
+  }
+  const none = html(raw({ ps: { truncated: true } }));
+  assert.match(roomText(none, 'Leads'), /Not known/);
+});
+
+test('the header counts each state; the counts hide when the page is old', () => {
+  const text = html(office([...builders(2), agent({ orcaSessionId: 'w', state: 'waiting' })]));
+  assert.match(plain(text), /3 agents\. . 1 Waits . 0 Quiet . 0 Not known . 2 Works/);
+  assert.match(page.css, /#app\[data-old\] \.tally \{ display: none; \}/);
+});
+
+test('an old page: no room says "Closed" and the header claims no agent count', () => {
+  const text = html(office(builders(1)));
+  assert.ok(text.includes('<span class="now">Closed</span><span class="was">Not known</span>'));
+  assert.match(page.css, /\.mark\.was, \.sign \.was \{ display: none; \}/);
+  assert.match(page.css, /#app\[data-old\] \.sign \.now, #app\[data-old\] \[data-key="agents"\] \{ display: none; \}/);
+  assert.match(page.css, /#app\[data-old\] \.sign \.was \{ display: inline; \}/);
+});
+
+test('a department that is a number does not stop the page', () => {
+  assert.doesNotThrow(() => html(office(builders(1), { config: { ...CONFIG, departments: [7] } })));
+});
+
+test('the window shows day from 07:00 to 19:00 local, at the time of the data', () => {
+  const at = (hour, minute) => page.fragment({ ...model(office(builders(1))), readAt: new Date(2026, 0, 15, hour, minute).getTime() });
+  assert.match(at(6, 59), /aria-label="Night"/);
+  assert.match(at(7, 0), /aria-label="Day"/);
+  assert.match(at(18, 59), /aria-label="Day"/);
+  assert.match(at(19, 0), /aria-label="Night"/);
+});
+
+test('a title longer than 40 characters is the only one that the desk can cut', () => {
+  const titled = (title) => html(office([agent({ taskTitle: title })]));
+  assert.match(titled('x'.repeat(40)), /class="task"><bdi>/);
+  assert.match(titled('x'.repeat(41)), /class="task long"><bdi>/);
+  assert.match(page.css, /\.task\.long \{[^}]*line-clamp: 3/);
+});
+
+test('a desk says state, department, title and project; a Leads desk shows its name', () => {
+  const desk = (text) => plain(text.match(/<button [^>]*>.*?<\/button>/s)[0]);
+  assert.match(desk(html(office(builders(1)))), /Works .*, Build .*Add it .*, Lighthouse/);
+  const lead = raw({ worktrees: [worktree([agent()], { bot: 'Keeper', botHome: true })] });
+  assert.match(html(lead), /class="name"><span class="sr">, <\/span><bdi>Keeper<\/bdi>/);
+});
+
+test('furniture: a larger piece with 20 agents or fewer; an unknown department gets a shelf', () => {
+  assert.match(html(office(builders(20))), /class="piece"/);
+  assert.doesNotMatch(html(office(builders(21))), /class="piece"/);
+  const odd = html(raw({ config: { ...CONFIG, departments: ['Zebra'] } }));
+  assert.match(odd, /data-prop="shelf"/);
+  assert.match(html(raw({ worktrees: [worktree([agent()], { bot: 'Keeper', botHome: true })] })), /data-prop="table"/);
+});
+
+test('each department has a line color by its place in the list, with 3:1 on the floor', () => {
+  const names = ['Leads', 'A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I'];
+  const text = html(raw({ config: { ...CONFIG, departments: names } }));
+  const hues = [...text.matchAll(/data-key="room:[^"]*:(\w+)"/g)].map((m) => m[1]);
+  assert.deepEqual(hues, ['0', '1', '2', '3', '4', '5', '6', '7', '8', '0']);
+  assert.match(html(raw({ worktrees: [worktree([agent()])] })), /data-key="room:Not sure:none" data-hue="none"/);
+  [280, 65, 25, 200, 110, 145, 235, 330, 170].forEach((hue, i) => assert.ok(page.css.includes(`--color-dept-${i}: oklch(60% .065 ${hue});`), `hue ${hue}`));
+  assert.match(page.css, /--color-dept-none: oklch\(60% 0 0\);/);
+  assert.match(page.css, /--dog: 1\.5rem;/);
+  assert.match(page.css, /--desk: 6\.875rem;/);
 });
 
 test('each part and each of its children has a key, for the update in place', () => {
   const text = html(raw({ worktrees: [worktree([agent()])], items: [item()] }));
-  for (const part of ['head', 'count', 'waits', 'projects', 'details', 'rooms']) assert.ok(text.includes(`data-from="${part}"`), part);
+  for (const part of ['head', 'count', 'waits', 'projects', 'window', 'details', 'rooms']) assert.ok(text.includes(`data-from="${part}"`), part);
   for (const [, child] of text.matchAll(/data-from="\w+">(<\w+[^>]*>)/g)) assert.match(child, /data-key="/);
 });
 
@@ -77,7 +173,7 @@ test('the desk shows department, state mark and word, project; the details show 
   assert.match(text, /Last request/);
   assert.doesNotMatch(plain(html(many(1))), /Last request/);
   const lead = raw({ worktrees: [worktree([agent()], { bot: 'Keeper', botHome: true })], items: [1, 2].map((n) => item({ uid: `u${n}`, status: 'in_progress', title: `Task ${n}`, chat: { id: 'session-1' }, updatedAt: n })) });
-  assert.match(plain(html(lead)), /Task 2 .*Keeper, \+1 more/);
+  assert.match(plain(html(lead)), /Task 2 .*1 more in progress.*Keeper/);
 });
 
 test('a worker with no title has plain words', () => {
@@ -167,6 +263,7 @@ test('the shell holds no data; the CSS is light only, with colors in tokens and 
   check('on-alert', 'red', 4.5);
   // These marks carry information without text. wood-dark is the outline of the progress bar.
   for (const mark of ['accent', 'red', 'wood-dark']) check(mark, 'paper', 3);
+  for (const dept of ['0', '1', '2', '3', '4', '5', '6', '7', '8', 'none']) check(`dept-${dept}`, 'paper-2', 3);
   assert.match(css, /progress \{[^}]*border: var\(--hair\) solid var\(--color-wood-dark\)/);
 });
 

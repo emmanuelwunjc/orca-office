@@ -3,10 +3,12 @@ import { readFileSync } from 'node:fs';
 import { INTERVALS } from '../collect.js';
 import { dogCss } from './dog.mjs';
 import { scene } from './scene.mjs';
+import { furniture, job, plant, windowPane, HUES, LEADS, NOT_SURE } from './rooms.mjs';
 
 const STATE = { red: ['■', 'Waits'], yellow: ['▲', 'Quiet'], gray: ['○', 'Not known'], green: ['●', 'Works'] };
 const ORDER = Object.keys(STATE); // waiting first, then quiet, not known, at work
-const CELLS = 9;
+const FULL = 40; // a title up to this length always shows in full
+const ROOMY = 20; // with this many agents or fewer, each open room has a larger piece of furniture
 
 const ENTITIES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 const esc = (v) => String(v).replace(/[&<>"']/g, (c) => ENTITIES[c]);
@@ -30,15 +32,63 @@ export function splitTitle(title, prefixes = []) {
 
 const small = (parts) => parts.join(', ');
 
-function cell(desk, at) {
-  if (!desk) {
-    return `<li class="cell free" data-key="free:${at}" aria-label="Free desk"><div class="place"><span class="top" aria-hidden="true">&nbsp;</span>${scene('free')}`
-      + '<span class="front" aria-hidden="true"><span class="task"></span><span class="project">&nbsp;</span></span><span class="legs"></span></div></li>';
-  }
-  const line = [project(desk.project), ...desk.tags.map(bdi), ...(desk.more ? [`+${desk.more} more`] : [])];
+const sr = (html) => `<span class="sr">, ${html}</span>`;
+
+// Top to bottom: state mark and word, the dog, the title. A Leads desk also has its name.
+// The hidden parts give the accessible name: state, department, title, project.
+function cell(desk) {
+  const lead = desk.department === LEADS;
+  const about = [project(desk.project), ...desk.tags.map(bdi)];
+  const title = [...desk.task].length > FULL ? 'task long' : 'task';
   return `<li class="cell" data-key="cell:${esc(desk.key)}"><button type="button" class="desk ${desk.status}" data-key="${esc(desk.key)}" aria-pressed="false" aria-controls="details">`
-    + `<span class="top">${marks(desk.status)}<span class="dept">${bdi(desk.department)}</span></span>${scene(desk.status)}`
-    + `<span class="front"><span class="task">${bdi(desk.task)}</span><span class="project">${small(line)}</span></span><span class="legs" aria-hidden="true"></span></button></li>`;
+    + `${marks(desk.status)}${sr(bdi(desk.department))}${scene(desk.status)}<span class="sr">, </span><span class="${title}">${bdi(desk.task)}</span>`
+    + (lead ? `<span class="name"><span class="sr">, </span>${small(about)}</span>` : sr(small(about)))
+    + '</button></li>';
+}
+
+// An empty room says "Closed", or "Not known" when the read is not complete. The Leads room is never closed.
+function room({ name, hue, desks, complete, roomy }) {
+  const lead = name === LEADS;
+  const closed = !lead && desks.length === 0;
+  const unknown = !complete && desks.length === 0;
+  // A closed room carries both words. style.css shows "Not known" when the page is old.
+  const word = unknown ? 'Not known' : closed ? '<span class="now">Closed</span><span class="was">Not known</span>' : null;
+  const cls = `room${lead ? ' lead' : ''}${closed ? ' empty' : ''}`;
+  return `<section class="${cls}" data-key="room:${esc(name)}:${hue}" data-hue="${hue}" aria-label="${esc(name)}">`
+    + `<header class="sign" data-key="sign"><h3>${bdi(name)}</h3><p>${word ?? job(name)}</p>${closed ? '' : plant}</header>`
+    + (closed ? `<div class="faded" data-key="faded">${furniture(name)}</div>`
+      : `<ul class="desks" data-key="desks">${desks.map(cell).join('')}</ul>`)
+    + (lead ? `<div class="table" data-key="table">${furniture(name)}</div>` : '')
+    + (roomy && !lead && !closed ? `<div class="piece" data-key="piece">${furniture(name)}</div>` : '')
+    + '</section>';
+}
+
+// The Leads room, then the open rooms in lines, then the empty rooms in a side column.
+function office(model, desks) {
+  const complete = model.departmentsComplete;
+  const listed = [...new Set([...model.rooms, ...model.departments.map((d) => d.name)])].filter((name) => name !== NOT_SURE);
+  const names = [...new Set([LEADS, ...listed, ...(desks.some((d) => d.department === NOT_SURE) ? [NOT_SURE] : [])])];
+  const draw = (name) => room({
+    name,
+    hue: listed.includes(name) ? listed.indexOf(name) % HUES : name === LEADS ? 0 : 'none',
+    desks: desks.filter((d) => d.department === name),
+    complete,
+    roomy: desks.length <= ROOMY,
+  });
+  const occupied = (name) => name === LEADS || desks.some((d) => d.department === name);
+  const shut = names.filter((name) => !occupied(name));
+  return `<div class="open" data-key="open">${names.filter(occupied).map(draw).join('')}</div>`
+    + (shut.length ? `<div class="shut" data-key="shut">${shut.map(draw).join('')}</div>` : '');
+}
+
+// Desks per state. Not shown when the read is not complete.
+function tally(desks) {
+  const counts = ORDER.map((status) => {
+    const count = desks.filter((d) => d.status === status).length;
+    const cls = count ? status : 'none';
+    return `<span class="mark ${cls}"><span aria-hidden="true">${STATE[status][0]}</span> ${count} ${STATE[status][1]}</span>`;
+  });
+  return `<p class="tally" data-key="tally">${counts.join(' ')}</p>`;
 }
 
 function detail(desk) {
@@ -98,37 +148,36 @@ function desksOf(model) {
 }
 
 export function fragment(model) {
-  const { error, readAt, waiting, projects, sources } = model;
+  const { error, readAt, waiting, projects, sources, departmentsComplete } = model;
   const agentsAt = sources.find((s) => s.name === 'agents')?.lastGoodAt ?? null;
-  const desks = agentsAt === null ? [] : desksOf(model);
-  const rooms = agentsAt === null ? 0 : Math.max(1, Math.ceil(desks.length / CELLS));
-  const count = agentsAt === null ? 'No data yet' : `${desks.length} ${desks.length === 1 ? 'agent' : 'agents'}`;
+  const known = agentsAt !== null; // with no agent data there is no room, and never a count of zero
+  const desks = known ? desksOf(model) : [];
+  const count = !known ? 'No data yet.' : departmentsComplete ? `${desks.length} ${desks.length === 1 ? 'agent' : 'agents'}.` : '';
   const head = [...problems(sources), readAt === null ? 'Not read' : `Data from ${clock(readAt)}`].join('. ');
   return [
-    `<div data-from="head" data-at="${agentsAt ?? ''}" data-view="${rooms > 1 ? 'many' : 'one'}">`,
+    `<div data-from="head" data-at="${agentsAt ?? ''}">`,
     error === null ? '' : `<p class="error" data-key="error">${esc(error)}</p>`,
-    `<p class="meta" data-key="agents">${count}.</p><p class="meta" data-key="head">${head}.</p></div>`,
+    count ? `<p class="meta" data-key="agents">${count}</p>` : '',
+    known && departmentsComplete ? tally(desks) : '',
+    `<p class="meta" data-key="head">${head}.</p></div>`,
     `<h2 data-from="count"><span data-key="count">Waits for you (${waiting.length}${model.waitingComplete ? '' : ' or more'})</span></h2>`,
     `<ul data-from="waits">${waiting.map((row) => waitRow(row, readAt, model.ticketPrefixes)).join('')}</ul>`,
     `<ul data-from="projects">${projects.map(bar).join('')}</ul>`,
+    `<div data-from="window">${known && readAt !== null ? `<div data-key="pane">${windowPane(readAt)}</div>` : ''}</div>`,
     `<div data-from="details">${desks.map(detail).join('')}</div>`,
-    '<div data-from="rooms">',
-    ...Array.from({ length: rooms }, (_, r) => `<ul class="room" data-key="room:${r}" aria-label="Room ${r + 1}">`
-      + `${Array.from({ length: CELLS }, (_, i) => cell(desks[r * CELLS + i], r * CELLS + i)).join('')}</ul>`),
-    '</div>',
+    `<div data-from="rooms">${known ? office(model, desks) : ''}</div>`,
   ].join('');
 }
 
 const SHELL = `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Office</title><link rel="stylesheet" href="/app.css"><script type="module" src="/app.js"></script></head><body>
-<main id="app" class="one" data-every="${INTERVALS.agents + 1000}">
+<main id="app" data-every="${INTERVALS.agents + 1000}">
 <header><h1>Office</h1><div data-part="head"></div></header>
 <p id="line" role="status">Reading.</p>
 <section class="waits"><h2 data-part="count"></h2><ul data-part="waits"></ul></section>
-<section class="projects"><h2>Projects</h2><ul data-part="projects"></ul></section>
+<div class="floor"><h2 class="sr">Rooms</h2><div class="topwall"><ul data-part="projects" aria-label="Projects"></ul><div data-part="window"></div></div><div class="rooms" data-part="rooms"></div></div>
 <aside id="details" aria-live="polite" aria-label="Desk details"><p id="none" class="meta">Select a desk.</p><div data-part="details"></div></aside>
-<div class="floor"><div class="rooms" data-part="rooms"></div></div>
 </main></body></html>`;
 
 const file = (name) => readFileSync(new URL(name, import.meta.url), 'utf8');

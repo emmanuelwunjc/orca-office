@@ -18,7 +18,7 @@ export function previewModel() {
       home('Year Book', [desk('b', '', 2)]),
       built('lighthouse-repo', [
         desk('c', 'Repair the import of the sample file.', 41, { parentPaneKey: 'p', updatedAt: NOW - 24 * MIN }),
-        desk('d', 'Add the print layout.', 6, { parentPaneKey: 'p' }),
+        desk('d', '[Build] Add the print layout.', 6, { parentPaneKey: 'p' }),
       ]),
       built('year-book', [desk('e', '', 0, { parentPaneKey: 'p', stateStartedAt: undefined, updatedAt: undefined })]),
       worktree([desk('f', 'Check the plan for the map page.', 9)], { repo: 'year-book', bot: 'Checker' }),
