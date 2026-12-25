@@ -25,9 +25,14 @@ export const item = (over = {}) => ({
 export const psReply = (worktrees, over = {}) => ({
   ok: true, result: { worktrees, truncated: false, hostScope: { hostIds: ['local'], omittedHostIds: [] }, ...over },
 });
+// A bot is a name, or a full entry such as PAIRED_BOT.
 export const botsReply = (names = ['Keeper'], unreachable = []) => ({
-  ok: true, result: { bots: names.map((name) => ({ name })), unreachable },
+  ok: true, result: { bots: names.map((bot) => (typeof bot === 'string' ? { name: bot } : bot)), unreachable },
 });
+// A second computer that the agent read left out, and a bot of that computer.
+export const OTHER = 'office-pc';
+export const NOT_READ = { hostScope: { hostIds: ['local'], omittedHostIds: ['host-2'], omittedHostSelectors: [{ hostId: 'host-2', selector: `--environment ${OTHER}` }] } };
+export const PAIRED_BOT = { name: 'Porter', server: { name: OTHER, on: OTHER } };
 export const itemsReply = (items = [], nextCursor) => ({ ok: true, result: { items, nextCursor } });
 
 const source = (data, over = {}) => ({ lastGoodAt: NOW, failed: false, data, ...over });
@@ -36,6 +41,6 @@ export const raw = ({ worktrees = [], items = [], ps = {}, progress = {}, config
   agents: source(psReply(worktrees, ps).result),
   bots: source(botsReply(bots).result),
   // All items are of the first bot.
-  items: Object.fromEntries(bots.map((name, at) => [name, source(at === 0 ? items : [])])),
+  items: Object.fromEntries(bots.map((bot, at) => [bot.name ?? bot, source(at === 0 ? items : [])])),
   progress,
 });

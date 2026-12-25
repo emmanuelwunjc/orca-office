@@ -55,9 +55,9 @@ export const plant = svg('plant', '0 0 24 32',
 // The leads with nothing to do, in the Leads room. Each item is escaped HTML.
 export const quietCorner = (items) => `<ul class="corner" data-key="corner" aria-label="Quiet corner">${items.join('')}</ul>`;
 
-// Beside the Leads room: what was finished in the last hour. Each line is escaped HTML.
-export const coffeeCorner = (count, lines) => '<section class="coffee" data-key="coffee" aria-label="Coffee corner">'
-  + `<header class="sign" data-key="sign"><h3>Coffee corner</h3><p>${count} done in the last hour</p></header>`
+// Beside the Leads room: what was finished in the last hour. Each line is escaped HTML. `where` names the computer, or is empty.
+export const coffeeCorner = (count, lines, where = '') => '<section class="coffee" data-key="coffee" aria-label="Coffee corner">'
+  + `<header class="sign" data-key="sign"><h3>Coffee corner</h3><p>${count} done in the last hour${where}</p></header>`
   + `<ul data-key="lines">${lines.map((line, at) => `<li data-key="line:${at}">${line}</li>`).join('')}</ul></section>`;
 
 // Day from 07:00 to 19:00, local time of the data.

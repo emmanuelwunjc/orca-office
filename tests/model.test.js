@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { buildModel } from '../src/model.js';
 import { render } from '../src/render.js';
 import { fragment } from '../src/web/page.js';
-import { NOW, MIN, CONFIG, agent, worktree, item, raw } from './fixtures/make.js';
+import { NOW, MIN, CONFIG, NOT_READ, PAIRED_BOT, agent, worktree, item, raw } from './fixtures/make.js';
 
 const build = (input, at = NOW) => buildModel(input, input.config, at);
 const omit = (name) => ({ omittedHostIds: ['runtime:one'], omittedHostSelectors: [{ hostId: 'runtime:one', selector: `--environment ${name}` }] });
@@ -241,7 +241,7 @@ test('the model has the expected data shape, key for key', () => {
     progress: { Lighthouse: JSON.stringify({ done: 1, total: 2, updatedAt: new Date(NOW).toISOString() }) },
   }));
   const keys = (o) => Object.keys(o).join();
-  assert.equal(keys(model), 'error,readAt,waitingComplete,departmentsComplete,ticketPrefixes,waiting,projects,departments,homeDesks,corner,coffee,rooms,sources');
+  assert.equal(keys(model), 'error,readAt,waitingComplete,departmentsComplete,ticketPrefixes,waiting,projects,departments,homeDesks,corner,coffee,partial,rooms,sources');
   assert.equal(keys(model.waiting[0]), 'key,project,text,since,from,by');
   assert.equal(keys(model.projects[0]), 'name,known,state,done,total,unit,goal,updatedAt,old');
   assert.equal(keys(model.departments[0]), 'name,working,status,desks');
@@ -398,4 +398,43 @@ test('card facts: last words lose paired marks, and names and numbers keep their
   assert.equal(words(`${'x'.repeat(155)} **bold words** end`), `${'x'.repeat(155)} bold`, 'removal runs before the cut');
   assert.equal(words(' **a'.repeat(100000)), '**a '.repeat(40), 'a very long line with open marks costs little');
   assert.equal(desk({ toolName: '**Edit** `x`' }).tool, '**Edit** `x`', 'the last step keeps its text');
+});
+
+// One computer is not read. Keeper is quiet, Baker has one worker at work and one that finished, Porter is of the other computer.
+const partFloor = (over = {}) => raw({
+  worktrees: [home({ state: 'done' }), home({}, 'Baker'), crew(['working', 'done'], 'Baker')],
+  bots: ['Keeper', 'Baker', PAIRED_BOT, { name: 'Nuller', server: null }], ps: NOT_READ, ...over,
+});
+const counts = (model) => [model.partial, quiet(model), desks(model).find((d) => d.key === 'home-Baker')?.agents ?? null, model.coffee?.count ?? null];
+
+test('one computer not read: the bots of this computer keep the corner and the counts', () => {
+  const model = build(partFloor());
+  assert.deepEqual(counts(model), [true, ['Keeper', 'Nuller'], 1, 1], 'a bot with server.on is not quiet, also with a current empty item list');
+  assert.deepEqual(homeDesk(model), [], 'the quiet bot has no desk');
+  assert.deepEqual([model.departmentsComplete, model.waitingComplete], [false, false]);
+  assert.deepEqual(hostRows(model).map((s) => [s.name, s.note]), [['host:office-pc', 'not read']]);
+});
+
+test('a computer that is off follows the rules of a computer that is not read', () => {
+  const input = partFloor({ ps: {} });
+  input.bots.data.unreachable = [{ name: 'Far desk' }];
+  assert.deepEqual(counts(build(input)), [true, ['Keeper', 'Nuller'], 1, 1]);
+});
+
+test('all computers read: no part count, and each bot follows the usual rules of the corner', () => {
+  assert.deepEqual(counts(build(partFloor({ ps: {} }))), [false, ['Keeper', 'Porter', 'Nuller'], 1, 1]);
+});
+
+test('one computer not read, and this computer old or cut, a config error, or a bot list old or cut: no corner and no count', () => {
+  const changes = [
+    (input) => { input.agents.data.truncated = true; }, (input) => { input.agents.failed = true; },
+    (input) => { input.config = { error: 'The config file is not valid.' }; },
+    (input) => { input.bots.failed = true; }, (input) => { delete input.bots.data.unreachable; },
+  ];
+  for (const [at, change] of changes.entries()) {
+    const input = partFloor();
+    change(input);
+    const model = build(input);
+    assert.deepEqual([model.partial, model.corner, model.coffee, desks(model).map((d) => d.agents).filter((n) => n !== null)], [false, null, null, []], `change ${at}`);
+  }
 });

@@ -271,10 +271,15 @@ export function buildModel(raw, rawConfig, nowMs) {
 
   const reads = [agentsSource, ...itemRows];
   const readTimes = reads.map((s) => s.lastGoodAt).filter((at) => at !== null);
-  const departmentsComplete = !error && agentsSource.ok && !psCut && hosts.length === 0;
+  const thisComplete = !error && agentsSource.ok && !psCut;
+  const departmentsComplete = thisComplete && hosts.length === 0;
 
-  // Counts and corners need the full list of agents and of bots.
-  const counted = departmentsComplete && botsSource.ok && !botsCut;
+  // Counts and corners need the full list of the agents of this computer, and of the bots.
+  const counted = thisComplete && botsSource.ok && !botsCut;
+  // A computer is not read: the counts and the corner are for this computer only, and the page says so.
+  const partial = counted && hosts.length > 0;
+  // A bot of this computer has no `server`. A bot of a computer that is not read is never quiet.
+  const here = (b) => !partial || (b?.server ?? null) === null;
   // The number of items of a bot, or null when its item list is not read, not complete or old.
   const openItems = (bot) => {
     const row = text(bot) && itemRows.find((s) => s.name === `items:${bot}`);
@@ -290,7 +295,7 @@ export function buildModel(raw, rawConfig, nowMs) {
 
   // A lead with nothing to do. Each doubt keeps its desk.
   const done = (e) => e.agent.state === 'done';
-  const quiet = counted ? list(raw.bots.data?.bots).map((b) => b.name).filter((bot) => (own(config.bots, bot) ?? 'Leads') === 'Leads'
+  const quiet = counted ? list(raw.bots.data?.bots).filter(here).map((b) => b.name).filter((bot) => (own(config.bots, bot) ?? 'Leads') === 'Leads'
     && openItems(bot) !== null && !items.some((i) => i.status === 'needs_you' && i.bot === bot)
     && entries.every((e) => e.bot !== bot || done(e))) : [];
 
@@ -312,13 +317,14 @@ export function buildModel(raw, rawConfig, nowMs) {
     waiting,
     projects,
     departments: departmentsOf(config, entries),
-    // Only the web page reads the next three. The panel does not change.
+    // Only the web page reads the next four. The panel does not change.
     homeDesks: [...homeDesks.values()],
     corner: counted ? quiet.map((bot) => {
       const chats = homes.filter((e) => e.bot === bot);
       return { name: mapped(config, bot), chat: chats.length > 0, desks: chats.map((e) => e.desk.key).filter(Boolean) };
     }) : null,
     coffee,
+    partial,
     // Every configured department, also with no agent.
     rooms: [...new Set(config.departments ?? [])].filter((name) => name !== NOT_SURE),
     sources: [agentsSource, botsSource, ...itemRows, ...hosts, ...progressRows],

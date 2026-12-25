@@ -20,6 +20,8 @@ const mark = (status, extra = '') => `<span class="mark${extra}"><span aria-hidd
 // The second mark shows only when the page is old (style.css). A finished chat stays finished.
 const marks = (status) => mark(status) + (status === 'done' ? '' : mark('gray', ' was'));
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+// With a computer that is not read, each count says its computer.
+const where = (model) => (model.partial ? ' on this computer' : '');
 
 // A ticket code at the start of a title moves to the small line.
 export function splitTitle(title, prefixes = []) {
@@ -43,7 +45,7 @@ function cell(desk) {
   const title = [...desk.task].length > FULL ? 'task long' : 'task';
   return `<li class="cell" data-key="cell:${esc(desk.key)}"><button type="button" class="desk ${desk.status}" data-key="${esc(desk.key)}" aria-pressed="false">`
     + `${marks(desk.status)}${sr(bdi(desk.department))}${scene(desk.status)}<span class="sr">, </span><span class="${title}">${bdi(desk.task)}</span>`
-    + (lead ? `<span class="name"><span class="sr">, </span>${small(about)}${desk.agents === null ? '' : `<span class="crew">, ${plural(desk.agents, 'agent')}</span>`}</span>` : sr(small(about)))
+    + (lead ? `<span class="name"><span class="sr">, </span>${small(about)}${desk.agents === null ? '' : `<span class="crew">, ${plural(desk.agents, 'agent')}${desk.where}</span>`}</span>` : sr(small(about)))
     + '</button></li>';
 }
 
@@ -65,13 +67,14 @@ function room({ name, hue, desks, complete, roomy, corner = '' }) {
 }
 
 // A lead with nothing to do: a sleeping dog and its name. With no home chat its state is not known.
-const quietBot = ({ name, chat, desks }) => `<li data-key="quiet:${esc(name)}" data-desks="${esc(desks.join(' '))}" tabindex="-1">${dog('yellow')}<span>${bdi(name)}</span>`
-  + `${chat ? '' : ` ${mark('gray')}`}</li>`;
+// `partial`: a computer is not read, and the bot can have a worker there.
+const quietBot = (partial) => ({ name, chat, desks }) => `<li data-key="quiet:${esc(name)}" data-desks="${esc(desks.join(' '))}" tabindex="-1">${dog('yellow')}<span>${bdi(name)}</span>`
+  + `${partial ? ' <span>On this computer</span>' : ''}${chat ? '' : ` ${mark('gray')}`}</li>`;
 
-const coffee = ({ count, titles, more }) => coffeeCorner(count, [
+const coffee = ({ count, titles, more }, place) => coffeeCorner(count, [
   ...titles.map(bdi),
   ...(more ? [`and ${more} more`] : []),
-]);
+], place);
 
 // The Leads room, then the open rooms in lines, then the empty rooms in a side column.
 function office(model, desks) {
@@ -84,8 +87,8 @@ function office(model, desks) {
     desks: desks.filter((d) => d.department === name),
     complete,
     roomy: desks.length <= ROOMY,
-    corner: name === LEADS && model.corner?.length ? quietCorner(model.corner.map(quietBot)) : '',
-  }) + (name === LEADS && model.coffee?.count ? coffee(model.coffee) : '');
+    corner: name === LEADS && model.corner?.length ? quietCorner(model.corner.map(quietBot(model.partial))) : '',
+  }) + (name === LEADS && model.coffee?.count ? coffee(model.coffee, where(model)) : '');
   const occupied = (name) => name === LEADS || desks.some((d) => d.department === name);
   const shut = names.filter((name) => !occupied(name));
   return `<div class="open" data-key="open">${names.filter(occupied).map(draw).join('')}</div>`
@@ -114,7 +117,7 @@ function detail(desk) {
     + `<p data-key="task">${bdi(desk.sentence ?? desk.task)}</p>`
     + fact('department', `${bdi(desk.department)}, ${desk.reason}`)
     + fact('job', desk.jobFrom && `Job from ${bdi(desk.jobFrom)}`)
-    + fact('agents', known(desk.agents) && `Agents now: ${desk.agents}`)
+    + fact('agents', known(desk.agents) && `Agents now: ${desk.agents}${desk.where}`)
     + fact('items', known(desk.openItems) && `Needs you or in progress: ${desk.openItems}`)
     + fact('work', done ? 'Chat finished' : desk.minutes === null ? 'In work: not known' : `In work ${duration(desk.minutes)}`)
     + fact('from', desk.from === 'request' && 'Last request')
@@ -164,6 +167,7 @@ function desksOf(model) {
       ...desk,
       ...splitTitle(desk.sentence ?? 'Task has no title.', model.ticketPrefixes),
       key: desk.key ?? `desk:${at}`,
+      where: where(model),
     }))
     .filter((desk) => !seen.has(desk.key) && seen.add(desk.key)); // one session, one desk
 }
@@ -173,7 +177,7 @@ export function fragment(model) {
   const agentsAt = sources.find((s) => s.name === 'agents')?.lastGoodAt ?? null;
   const known = agentsAt !== null; // with no agent data there is no room, and never a count of zero
   const desks = known ? desksOf(model) : [];
-  const count = !known ? 'No data yet.' : departmentsComplete ? `${plural(desks.filter((d) => d.status !== 'done').length, 'agent')}.` : '';
+  const count = !known ? 'No data yet.' : departmentsComplete || model.partial ? `${plural(desks.filter((d) => d.status !== 'done').length, 'agent')}${where(model)}.` : '';
   const head = [...problems(sources), readAt === null ? 'Not read' : `Data from ${clock(readAt)}`].join('. ');
   return [
     `<div data-from="head" data-at="${agentsAt ?? ''}">`,
