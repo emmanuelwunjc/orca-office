@@ -44,7 +44,7 @@ const START_WORD = /^\[([^\]]*)\]\s+(\S[\s\S]*)$/; // "[Word] Short title"
 function startWord(config, title) {
   const [, word, rest] = START_WORD.exec(title?.trim() ?? '') ?? [];
   const department = word && list(config.departments)
-    .find((name) => name !== 'Leads' && name.toLowerCase() === word.toLowerCase());
+    .find((name) => name !== 'Leads' && String(name).toLowerCase() === word.toLowerCase());
   return department ? { department, title: rest } : null;
 }
 

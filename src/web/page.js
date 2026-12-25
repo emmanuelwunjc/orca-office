@@ -51,7 +51,8 @@ function room({ name, hue, desks, complete, roomy }) {
   const lead = name === LEADS;
   const closed = !lead && desks.length === 0;
   const unknown = !complete && desks.length === 0;
-  const word = unknown ? 'Not known' : closed ? 'Closed' : null;
+  // A closed room carries both words. style.css shows "Not known" when the page is old.
+  const word = unknown ? 'Not known' : closed ? '<span class="now">Closed</span><span class="was">Not known</span>' : null;
   const cls = `room${lead ? ' lead' : ''}${closed ? ' empty' : ''}`;
   return `<section class="${cls}" data-key="room:${esc(name)}:${hue}" data-hue="${hue}" aria-label="${esc(name)}">`
     + `<header class="sign" data-key="sign"><h3>${bdi(name)}</h3><p>${word ?? job(name)}</p>${closed ? '' : plant}</header>`
@@ -175,7 +176,7 @@ const SHELL = `<!doctype html>
 <header><h1>Office</h1><div data-part="head"></div></header>
 <p id="line" role="status">Reading.</p>
 <section class="waits"><h2 data-part="count"></h2><ul data-part="waits"></ul></section>
-<div class="floor"><div class="topwall"><ul data-part="projects" aria-label="Projects"></ul><div data-part="window"></div></div><div class="rooms" data-part="rooms"></div></div>
+<div class="floor"><h2 class="sr">Rooms</h2><div class="topwall"><ul data-part="projects" aria-label="Projects"></ul><div data-part="window"></div></div><div class="rooms" data-part="rooms"></div></div>
 <aside id="details" aria-live="polite" aria-label="Desk details"><p id="none" class="meta">Select a desk.</p><div data-part="details"></div></aside>
 </main></body></html>`;
 

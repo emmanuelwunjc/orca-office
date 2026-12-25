@@ -95,6 +95,7 @@ progress::-webkit-progress-value { background: var(--color-accent); }
 .room.empty .sign { flex-wrap: wrap; border: 0; border-inline-start: var(--partition) solid var(--dept); padding: 0 0 0 var(--space-2xs); }
 .room.empty::after { display: none; }
 .faded { opacity: .5; }
+.shut h3 { max-width: 20ch; }
 
 /* A desk, top to bottom: state mark and word, the dog, the title. */
 .desk { min-width: 0; display: flex; flex-direction: column; align-items: center; gap: var(--hair); padding: var(--space-3xs); font: inherit; line-height: 1.2; color: var(--color-ink); text-align: center; background: var(--color-surface); border: var(--rim) solid var(--color-desk); border-radius: var(--radius); cursor: pointer; }
@@ -125,8 +126,10 @@ progress::-webkit-progress-value { background: var(--color-accent); }
 [data-hue="none"] { --dept: var(--color-dept-none); }
 
 /* An old page: desks are gray and say "Not known". A desk that waits stays red. */
-.mark.was { display: none; }
+.mark.was, .sign .was { display: none; }
 #app[data-old] .tally { display: none; }
+#app[data-old] .sign .now, #app[data-old] [data-key="agents"] { display: none; }
+#app[data-old] .sign .was { display: inline; }
 #app[data-old] :is(.desk, .detail):not(.red) { --c: var(--color-gray); --bg: var(--color-gray-bg); }
 #app[data-old] :is(.desk, .detail):not(.red) .scene { filter: grayscale(1); }
 #app[data-old] :is(.desk, .detail):not(.red) .mark { display: none; }

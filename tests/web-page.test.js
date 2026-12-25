@@ -106,6 +106,18 @@ test('the header counts each state; the counts hide when the page is old', () =>
   assert.match(page.css, /#app\[data-old\] \.tally \{ display: none; \}/);
 });
 
+test('an old page: no room says "Closed" and the header claims no agent count', () => {
+  const text = html(office(builders(1)));
+  assert.ok(text.includes('<span class="now">Closed</span><span class="was">Not known</span>'));
+  assert.match(page.css, /\.mark\.was, \.sign \.was \{ display: none; \}/);
+  assert.match(page.css, /#app\[data-old\] \.sign \.now, #app\[data-old\] \[data-key="agents"\] \{ display: none; \}/);
+  assert.match(page.css, /#app\[data-old\] \.sign \.was \{ display: inline; \}/);
+});
+
+test('a department that is a number does not stop the page', () => {
+  assert.doesNotThrow(() => html(office(builders(1), { config: { ...CONFIG, departments: [7] } })));
+});
+
 test('the window shows day from 07:00 to 19:00 local, at the time of the data', () => {
   const at = (hour, minute) => page.fragment({ ...model(office(builders(1))), readAt: new Date(2026, 0, 15, hour, minute).getTime() });
   assert.match(at(6, 59), /aria-label="Night"/);

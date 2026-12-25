@@ -38,14 +38,14 @@ const JOBS = {
 };
 
 const own = (map, name) => {
-  const key = name.toLowerCase();
+  const key = String(name).toLowerCase();
   return Object.hasOwn(map, key) ? map[key] : null;
 };
 
 export const job = (name) => own(JOBS, name) ?? 'Team room';
 
 export function furniture(name) {
-  const kind = name === LEADS ? 'table' : Object.hasOwn(PROPS, name.toLowerCase()) ? name.toLowerCase() : 'shelf';
+  const kind = name === LEADS ? 'table' : Object.hasOwn(PROPS, String(name).toLowerCase()) ? String(name).toLowerCase() : 'shelf';
   return svg('prop', '0 0 64 40', PROPS[kind](), `${HIDDEN} data-prop="${kind}"`);
 }
 

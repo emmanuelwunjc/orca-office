@@ -76,7 +76,7 @@ node src/web/main.js                     # start. Ctrl+C stops it
 OFFICE_PORT=4800 node src/web/main.js    # a different port
 ```
 
-The page is an office seen from above. On top, a band shows who waits for you: it is red only when something waits. Each department is a room, and each agent is a dog at a desk. A configured department with no agent is a small "Closed" room, or "Not known" when the read is not complete. A click on a desk shows the details below the office. It asks for new data every 16 seconds, only while you can see it. A line at the top says when the data is old.
+The page is an office seen from above. On top, a band shows who waits for you: it is red only when something waits. Each department is a room, and each agent is a dog at a desk. A configured department other than Leads with no agent is a small "Closed" room. It says "Not known" when the read is not complete or the page is old. A click on a desk shows the details below the office. It asks for new data every 16 seconds, only while you can see it. A line at the top says when the data is old.
 
 The data needs a key, because other accounts on your computer can reach a local port. The first start makes the key. This command copies your bookmark, with the key, to the clipboard. If you set `OFFICE_PORT`, put that port in the command.
 
