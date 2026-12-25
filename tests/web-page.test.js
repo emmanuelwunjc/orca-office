@@ -6,7 +6,7 @@ import { page, splitTitle } from '../src/web/page.js';
 import { dog, dogCss } from '../src/web/dog.mjs';
 import { line, noReply, send } from '../src/web/client.js';
 import { INTERVALS } from '../src/collect.js';
-import { NOW, MIN, CONFIG, agent, worktree, item, raw } from './fixtures/make.js';
+import { NOW, MIN, CONFIG, NOT_READ, agent, worktree, item, raw } from './fixtures/make.js';
 
 const model = (input) => buildModel(input, input.config, NOW);
 const html = (input) => page.fragment(model(input));
@@ -417,4 +417,31 @@ test('the corner item of a bot can take the focus of its desk', () => {
 
 test('an old page hides the item count and the age of the last report', () => {
   assert.match(page.css, /#app\[data-old\] \.card :is\(\[data-key="items"\], \[data-key="report"\]\) \{ display: none; \}/);
+});
+
+test('one computer not read: each count and the quiet corner say "on this computer"', () => {
+  const baker = (ids, state) => worktree(ids.map((id) => agent({ orcaSessionId: id, state, taskTitle: 'Draw it' })), { bot: 'Baker' });
+  const floor = (workers, ps = NOT_READ) => html(raw({ worktrees: [home({ state: 'done' }), home({}, 'Baker'), ...workers], bots: ['Keeper', 'Baker'], ps }));
+  const lead = (text) => plain(text.match(/<button [^>]*data-key="home-Baker".*?<\/button>/s)[0]).trim();
+  const text = floor([baker(['w1', 'w2'], 'working'), baker(['d'], 'done')]);
+  assert.match(plain(text), /3 agents on this computer\. /);
+  assert.match(lead(text), /2 agents on this computer$/);
+  assert.match(card(text, 'home-Baker'), /Agents now: 2 on this computer /);
+  assert.match(plain(text.match(/<section class="coffee".*?<\/section>/s)[0]), /1 done in the last hour on this computer /);
+  assert.match(plain(text.match(/<li data-key="quiet:Keeper".*?<\/li>/s)[0]), /Keeper On this computer/);
+  assert.match(plain(text), /Waits for you \(0 or more\)/);
+  assert.doesNotMatch(text, /Closed|class="tally"/);
+  const one = floor([baker(['w1'], 'working')]);
+  assert.match(lead(one), /1 agent on this computer$/);
+  assert.match(card(one, 'home-Baker'), /Agents now: 1 on this computer /);
+  const all = floor([baker(['w1', 'w2'], 'working'), baker(['d'], 'done')], {});
+  assert.doesNotMatch(plain(all), /this computer/i, 'with all computers read, no text changes');
+  assert.match(plain(all), /3 agents\. .*1 done in the last hour /);
+});
+
+test('one computer not read: the name of the computer and of a quiet bot are escaped', () => {
+  const ps = { hostScope: { ...NOT_READ.hostScope, omittedHostSelectors: [{ hostId: 'host-2', selector: '--environment <i>pc</i>' }] } };
+  const text = html(raw({ worktrees: [], bots: ['<u>Keeper</u>'], ps }));
+  assert.doesNotMatch(text, /<i>|<u>/);
+  assert.match(plain(text), /&lt;i&gt;pc&lt;\/i&gt; is not read.*&lt;u&gt;Keeper&lt;\/u&gt; On this computer/);
 });
