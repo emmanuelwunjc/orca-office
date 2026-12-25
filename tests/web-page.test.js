@@ -144,6 +144,7 @@ test('the shell holds no data; the CSS is light only, with colors in tokens and 
   const tokens = Object.fromEntries([...css.matchAll(/--([\w-]+):\s*oklch\(([^)]*)\)/g)].map((m) => [m[1], m[2]]));
   assert.equal(css.match(/oklch\(|#[0-9a-f]{3,8}\b|rgb\(|hsl\(/g).length, Object.keys(tokens).length, 'colors only in tokens');
   const light = (name) => {
+    assert.ok(tokens[name], `${name} is a token`);
     const [L, C, H] = tokens[name].split(/[\s/]+/).map((v) => parseFloat(v) / (v.endsWith('%') ? 100 : 1));
     const a = C * Math.cos((H * Math.PI) / 180);
     const b = C * Math.sin((H * Math.PI) / 180);
@@ -155,11 +156,26 @@ test('the shell holds no data; the CSS is light only, with colors in tokens and 
       + 0.0722 * clip(-0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s);
   };
   const ratio = (a, b) => { const [hi, lo] = [light(a), light(b)].sort((x, y) => y - x); return (hi + 0.05) / (lo + 0.05); };
-  const states = ['red', 'yellow', 'green', 'gray'];
-  const pairs = [['ink', 'paper'], ['ink', 'paper-2'], ['ink', 'desk'], ['soft', 'paper'], ['ink', 'red-bg'], ['soft', 'red-bg'],
-    ...states.flatMap((c) => [[c, 'paper'], [c, `${c}-bg`], ['ink', `${c}-bg`]])];
-  for (const [a, b] of pairs) assert.ok(ratio(`color-${a}`, `color-${b}`) >= 4.5, `${a} on ${b}`);
-  for (const [a, b] of [['wall', 'paper'], ['accent', 'paper'], ['red', 'paper']]) assert.ok(ratio(`color-${a}`, `color-${b}`) >= 3, `${a} on ${b}`);
+  const check = (text, background, least) => {
+    const found = ratio(`color-${text}`, `color-${background}`);
+    assert.ok(found >= least, `${text} on ${background}: ${found.toFixed(2)}, the minimum is ${least}`);
+  };
+  // Text goes only on these backgrounds. It never goes on wall, wood, tone, metal or hall.
+  const texts = ['ink', 'soft', 'line', 'red', 'green', 'yellow', 'gray'];
+  const backgrounds = ['paper', 'paper-2', 'rug', 'desk', 'backwall', 'surface', 'red-bg', 'yellow-bg', 'green-bg', 'gray-bg'];
+  for (const text of texts) for (const background of backgrounds) check(text, background, 4.5);
+  check('on-alert', 'red', 4.5);
+  // These marks carry information without text. wood-dark is the outline of the progress bar.
+  for (const mark of ['accent', 'red', 'wood-dark']) check(mark, 'paper', 3);
+  assert.match(css, /progress \{[^}]*border: var\(--hair\) solid var\(--color-wood-dark\)/);
+});
+
+test('the dog takes each color from a token in style.css', () => {
+  const css = readFileSync(new URL('../src/web/style.css', import.meta.url), 'utf8');
+  assert.doesNotMatch(dogCss, /oklch\(|#[0-9a-f]{3,8}\b|rgba?\(|hsla?\(/);
+  const used = [...dogCss.matchAll(/var\(--(color-[\w-]+)\)/g)].map((m) => m[1]);
+  assert.ok(used.length > 0, 'the dog uses color tokens');
+  for (const name of used) assert.ok(css.includes(`--${name}:`), `${name} is a token`);
 });
 
 test('the browser line says what failed and the time of the last good data', () => {

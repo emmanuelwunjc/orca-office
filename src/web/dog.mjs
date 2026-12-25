@@ -3,23 +3,22 @@
 // The drawing fills a 200 x 112 box. Its bottom edge is the desk top. The page gives the state colour in --c.
 
 export const dogCss = `
-.dog { --fur:oklch(69% .155 56); --fur-shade:oklch(61% .14 50); --cream:oklch(95% .04 85); --line:oklch(29% .05 45); --nose:oklch(19% .01 50); --tongue:oklch(73% .13 15); --paper:oklch(98.5% .005 85); }
 .dog * { stroke-linecap:round; stroke-linejoin:round; }
-.dog .fur { fill:var(--fur); stroke:var(--line); stroke-width:2.5; }
-.dog .cream { fill:var(--cream); stroke:none; }
-.dog .paw { fill:var(--cream); stroke:var(--line); stroke-width:2.2; }
-.dog .pad { fill:var(--tongue); stroke:none; }
-.dog .toe { fill:none; stroke:var(--line); stroke-width:1.6; }
-.dog .edge { fill:none; stroke:var(--line); }
-.dog .limb { fill:none; stroke:var(--fur); }
-.dog .stripe { fill:none; stroke:var(--cream); stroke-width:4.5; }
-.dog .eye, .dog .nose { fill:var(--nose); stroke:none; }
-.dog .glint { fill:var(--cream); stroke:none; }
-.dog .mouth { fill:none; stroke:var(--line); stroke-width:1.8; }
-.dog .tongue { fill:var(--tongue); stroke:var(--line); stroke-width:1.4; }
-.dog .scarf { fill:var(--c); stroke:var(--line); stroke-width:2; }
+.dog .fur { fill:var(--color-dog-fur); stroke:var(--color-dog-line); stroke-width:2.5; }
+.dog .cream { fill:var(--color-dog-cream); stroke:none; }
+.dog .paw { fill:var(--color-dog-cream); stroke:var(--color-dog-line); stroke-width:2.2; }
+.dog .pad { fill:var(--color-dog-tongue); stroke:none; }
+.dog .toe { fill:none; stroke:var(--color-dog-line); stroke-width:1.6; }
+.dog .edge { fill:none; stroke:var(--color-dog-line); }
+.dog .limb { fill:none; stroke:var(--color-dog-fur); }
+.dog .stripe { fill:none; stroke:var(--color-dog-cream); stroke-width:4.5; }
+.dog .eye, .dog .nose { fill:var(--color-dog-nose); stroke:none; }
+.dog .glint { fill:var(--color-dog-cream); stroke:none; }
+.dog .mouth { fill:none; stroke:var(--color-dog-line); stroke-width:1.8; }
+.dog .tongue { fill:var(--color-dog-tongue); stroke:var(--color-dog-line); stroke-width:1.4; }
+.dog .scarf { fill:var(--c); stroke:var(--color-dog-line); stroke-width:2; }
 .dog .zed { fill:none; stroke:var(--c); stroke-width:3.5; }
-.dog .ghost { fill:var(--paper); stroke:var(--c); stroke-width:2.8; stroke-dasharray:5 6; }
+.dog .ghost { fill:var(--color-dog-paper); stroke:var(--c); stroke-width:2.8; stroke-dasharray:5 6; }
 @media (prefers-reduced-motion:no-preference) {
   .dog .wag { transform-origin:80px 98px; animation:dog-wag .45s ease-in-out infinite alternate; }
   .dog .wave { transform-origin:122px 86px; animation:dog-wave 1.1s ease-in-out infinite alternate; }

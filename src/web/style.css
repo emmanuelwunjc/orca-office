@@ -1,13 +1,16 @@
 /* The office page. Light only. Colors and sizes are tokens. */
 :root {
   color-scheme: light;
-  --color-paper: oklch(98.5% .005 85); --color-paper-2: oklch(95.5% .008 85); --color-ink: oklch(22% .02 260); --color-soft: oklch(40% .025 260);
-  --color-wall: oklch(52% .025 260); --color-accent: oklch(48% .16 255); --color-wood: oklch(52% .08 62); --color-desk: oklch(86% .06 72);
-  --color-grain: oklch(22% .02 260 / .07);
-  --color-red: oklch(47% .17 27); --color-red-bg: oklch(91% .05 25);
-  --color-yellow: oklch(48% .1 75); --color-yellow-bg: oklch(93% .11 92);
-  --color-green: oklch(46% .11 152); --color-green-bg: oklch(94% .045 155);
-  --color-gray: oklch(44% .02 260); --color-gray-bg: oklch(91% .008 260);
+  --color-paper: oklch(97.5% .008 80); --color-paper-2: oklch(94% .015 80); --color-ink: oklch(27% .02 60); --color-soft: oklch(42% .025 60);
+  --color-grain: oklch(70% .04 70 / .16); --color-rug: oklch(90.5% .022 75); --color-backwall: oklch(96.5% .01 80); --color-surface: oklch(99% .005 85);
+  --color-hall: oklch(88% .025 75); --color-wall: oklch(76% .045 68); --color-wood: oklch(73% .055 68); --color-wood-dark: oklch(56% .05 60);
+  --color-desk: oklch(90.5% .022 75); --color-metal: oklch(82% .008 80); --color-tone: oklch(76% .035 75); --color-line: oklch(42% .03 55);
+  --color-red: oklch(50% .19 27); --color-red-bg: oklch(92% .05 27); --color-on-alert: oklch(99% .005 80);
+  --color-yellow: oklch(46% .055 75); --color-green: oklch(44% .06 150); --color-gray: oklch(45% .012 60);
+  --color-yellow-bg: oklch(94% .015 80); --color-green-bg: oklch(94% .015 80); --color-gray-bg: oklch(94% .015 80);
+  --color-accent: oklch(56% .045 220);
+  --color-dog-fur: oklch(69% .105 58); --color-dog-shade: oklch(61% .09 52); --color-dog-cream: oklch(95% .04 85); --color-dog-line: oklch(29% .05 45);
+  --color-dog-nose: oklch(19% .01 50); --color-dog-tongue: oklch(73% .13 15); --color-dog-paper: oklch(98.5% .005 85);
   --font-body: "Avenir Next", "Avenir", sans-serif;
   --text: .9375rem; --text-small: .875rem; --text-title: 1.25rem; --text-head: 1rem;
   --desk-text: clamp(.8125rem, 5.8cqi, 1.125rem);
@@ -110,7 +113,7 @@ header { grid-area: head; display: flex; flex-wrap: wrap; gap: var(--space-xs); 
 .wait { background: var(--color-red-bg); border: var(--hair) solid var(--color-red); border-radius: var(--radius); padding: var(--space-3xs) var(--space-2xs); }
 .bar p:first-child { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-2xs); }
 .bar + .bar { margin-top: var(--space-3xs); }
-progress { display: block; width: 100%; height: var(--bar); appearance: none; border: var(--hair) solid var(--color-wall); border-radius: 99px; overflow: clip; background: var(--color-paper); }
+progress { display: block; width: 100%; height: var(--bar); appearance: none; border: var(--hair) solid var(--color-wood-dark); border-radius: 99px; overflow: clip; background: var(--color-paper); }
 progress::-webkit-progress-bar { background: transparent; }
 progress::-webkit-progress-value { background: var(--color-accent); }
 #details { align-self: start; max-height: 100%; border: var(--rim) solid var(--color-accent); border-radius: var(--radius); padding: var(--space-2xs) var(--space-xs); }
