@@ -42,6 +42,7 @@ if (typeof document !== 'undefined') {
   const banner = document.getElementById('line');
   const every = Number(app.dataset.every);
   const sources = new WeakMap(); // the HTML each node came from. The live node can differ (selected desk)
+  const opener = new WeakMap(); // the desk that each card was opened from
   let state = { answeredAt: null, dataAt: null, failure: null };
   let picked = history.state?.desk; // the selected desk
   let refocus = picked; // after a reload, the selected desk gets the focus one time
@@ -129,7 +130,14 @@ if (typeof document !== 'undefined') {
     for (const other of desks()) other.toggleAttribute('data-shown', other === desk);
     tie.removeAttribute('d');
     if (!card || !desk) return;
-    if (!card.matches(':popover-open')) card.showPopover();
+    // The source puts the card after its desk in the Tab order. An update can make a new desk node.
+    if (opener.get(card) !== desk || !card.matches(':popover-open')) {
+      const held = card.contains(document.activeElement) ? document.activeElement : null;
+      if (card.matches(':popover-open')) card.hidePopover();
+      card.showPopover({ source: desk });
+      opener.set(card, desk);
+      held?.focus({ preventScroll: true });
+    }
     place(card, desk);
   };
   const soon = () => { frame ||= requestAnimationFrame(draw); };
@@ -167,7 +175,9 @@ if (typeof document !== 'undefined') {
       if (node && sources.get(node) === fresh.outerHTML) return node;
       if (node?.querySelector(':scope > [data-key]') && fresh.querySelector(':scope > [data-key]')) {
         patch(node, fresh);
-        node.className = fresh.getAttribute('class') ?? '';
+        for (const name of ['class', 'aria-label']) {
+          if (fresh.hasAttribute(name)) node.setAttribute(name, fresh.getAttribute(name));
+        }
         sources.set(node, fresh.outerHTML);
         return node;
       }

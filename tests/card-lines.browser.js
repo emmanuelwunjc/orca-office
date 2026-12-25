@@ -20,6 +20,7 @@
     }
     return found;
   };
+  if (!document.querySelector('.desk')) return { fault: 'no desks on the page' };
   const report = { window: `${innerWidth}x${innerHeight}`, desks: 0, lines: 0, sheets: 0, noLine: [], crossing: [], covered: [], notOnDesk: [], notSelected: [] };
   for (const key of [...document.querySelectorAll('.desk')].map((d) => d.dataset.key)) {
     const desk = document.querySelector(`.desk[data-key="${CSS.escape(key)}"]`);

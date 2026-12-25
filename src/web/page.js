@@ -94,7 +94,7 @@ function tally(desks) {
 // The card of a desk. Each part has its own key, so an update changes only the part that is new.
 function detail(desk) {
   const fact = (key, text) => (text ? `<p class="meta" data-key="${key}">${text}</p>` : '');
-  return `<div class="card detail ${desk.status}" popover="manual" role="dialog" aria-label="Desk details" data-key="${esc(desk.key)}">`
+  return `<div class="card detail ${desk.status}" popover="manual" role="dialog" aria-label="Desk details: ${esc(desk.task)}, ${esc(desk.project ?? 'Project not known')}" data-key="${esc(desk.key)}">`
     + `<header data-key="head"><h2>${project(desk.project)} ${marks(desk.status)}</h2></header>`
     + '<button type="button" class="close" data-key="close">Close</button>'
     + `<p data-key="task">${bdi(desk.sentence ?? desk.task)}</p>`

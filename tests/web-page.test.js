@@ -319,7 +319,7 @@ test('a slow first build keeps "Reading."; a server that does not answer is stil
 test('one card for each desk: a manual popover with a close button, a key on each part and no live region', () => {
   const text = html(office([agent({ orcaSessionId: 'b', stateStartedAt: NOW - 5 * MIN }), agent({ orcaSessionId: 'a' })]));
   const cards = text.split('data-from="details">')[1].split('<div data-from="rooms">')[0];
-  assert.deepEqual([...cards.matchAll(/<div class="card detail \w+" popover="manual" role="dialog" aria-label="Desk details" data-key="(\w+)">/g)].map((m) => m[1]), ['a', 'b'], 'the order does not follow the state, so an update does not move a card');
+  assert.deepEqual([...cards.matchAll(/<div class="card detail \w+" popover="manual" role="dialog" aria-label="Desk details: [^"]+" data-key="(\w+)">/g)].map((m) => m[1]), ['a', 'b'], 'the order does not follow the state, so an update does not move a card');
   for (const part of ['head', 'close', 'task', 'department', 'work']) assert.ok(cards.includes(`data-key="${part}"`), part);
   assert.match(cards, /<button type="button" class="close" data-key="close">Close<\/button>/);
   assert.match(cards, /<p class="meta" data-key="work">In work \d+ min<\/p>/);
@@ -333,4 +333,10 @@ test('the shell has the card part and the line, and no side panel; the card has 
   assert.match(page.css, /\.card\[data-sheet\] \{/);
   const style = readFileSync(new URL('../src/web/style.css', import.meta.url), 'utf8');
   assert.doesNotMatch(style, /transition|animation/);
+});
+
+test('each card has its own name, from its task and project', () => {
+  const text = html(office([agent({ orcaSessionId: 'a', taskTitle: 'Draw the map' }), agent({ orcaSessionId: 'b', taskTitle: 'Test "it"' })]));
+  assert.deepEqual([...text.matchAll(/role="dialog" aria-label="([^"]*)"/g)].map((m) => m[1]),
+    ['Desk details: Draw the map, Lighthouse', 'Desk details: Test &quot;it&quot;, Lighthouse']);
 });
