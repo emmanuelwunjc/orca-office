@@ -13,7 +13,8 @@ export const CONFIG = {
 export const agent = (over = {}) => ({
   orcaSessionId: 'session-1', paneKey: 'pane-1', parentPaneKey: '', state: 'working',
   taskTitle: 'Add the print layout.', conversationName: 'Print work',
-  stateStartedAt: NOW - 41 * MIN, updatedAt: NOW - 2 * MIN, ...over,
+  stateStartedAt: NOW - 41 * MIN, updatedAt: NOW - 2 * MIN,
+  toolName: 'Edit', lastAssistantMessage: 'The map has a new layer.\nNext: the legend.', ...over,
 });
 export const worktree = (agents, over = {}) => ({ repo: 'lighthouse-repo', hostId: 'local', agents, ...over });
 export const item = (over = {}) => ({
@@ -30,10 +31,11 @@ export const botsReply = (names = ['Keeper'], unreachable = []) => ({
 export const itemsReply = (items = [], nextCursor) => ({ ok: true, result: { items, nextCursor } });
 
 const source = (data, over = {}) => ({ lastGoodAt: NOW, failed: false, data, ...over });
-export const raw = ({ worktrees = [], items = [], ps = {}, progress = {}, config = CONFIG } = {}) => ({
+export const raw = ({ worktrees = [], items = [], ps = {}, progress = {}, config = CONFIG, bots = ['Keeper'] } = {}) => ({
   config,
   agents: source(psReply(worktrees, ps).result),
-  bots: source(botsReply().result),
-  items: { Keeper: source(items) },
+  bots: source(botsReply(bots).result),
+  // All items are of the first bot.
+  items: Object.fromEntries(bots.map((name, at) => [name, source(at === 0 ? items : [])])),
   progress,
 });

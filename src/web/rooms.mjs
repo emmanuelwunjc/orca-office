@@ -52,6 +52,14 @@ export function furniture(name) {
 export const plant = svg('plant', '0 0 24 32',
   path('M12 22C2 20 2 10 6 8C10 12 12 16 12 22ZM12 22C22 20 22 10 18 8C14 12 12 16 12 22ZM12 20C7 12 9 4 12 1C15 4 17 12 12 20Z', 'leaf') + path('M5 22H19L17 31H7Z', 'wood'));
 
+// The leads with nothing to do, in the Leads room. Each item is escaped HTML.
+export const quietCorner = (items) => `<ul class="corner" data-key="corner" aria-label="Quiet corner">${items.join('')}</ul>`;
+
+// Beside the Leads room: what was finished in the last hour. Each line is escaped HTML.
+export const coffeeCorner = (count, lines) => '<section class="coffee" data-key="coffee" aria-label="Coffee corner">'
+  + `<header class="sign" data-key="sign"><h3>Coffee corner</h3><p>${count} done in the last hour</p></header>`
+  + `<ul data-key="lines">${lines.map((line, at) => `<li data-key="line:${at}">${line}</li>`).join('')}</ul></section>`;
+
 // Day from 07:00 to 19:00, local time of the data.
 export function windowPane(at) {
   const hour = new Date(at).getHours();

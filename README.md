@@ -78,6 +78,18 @@ OFFICE_PORT=4800 node src/web/main.js    # a different port
 
 The page is an office seen from above. On top, a band shows who waits for you: it is red only when something waits. Each department is a room, and each agent is a dog at a desk. A configured department other than Leads with no agent is a small "Closed" room. It says "Not known" when the read is not complete or the page is old. Hover over a desk, or focus it, to see a card with the details and a line to the desk. A click, Enter or Space keeps the card. Escape or "Close" closes it. In a narrow window the card is at the bottom, and it opens only with a click, Enter or Space. It asks for new data every 16 seconds, only while you can see it. A line at the top says when the data is old.
 
+#### Leads, corners and card facts
+
+A lead is a bot home chat of a bot with no department in `bots`, or with `Leads`. Its desk shows how many workers of its bot are not done.
+
+- **Quiet corner** (in the Leads room): a lead bot with nothing to do, as a small drawing and its name. Its home chat is done or it has none, each of its workers is done, and its item list is read, complete, current and has no open "needs you" item, also no snoozed one. A bot with no home chat says "Not known" there. In each other case the home chat keeps its desk, and a finished chat says "Chat done". A bot gets one such desk, for its newest finished home chat.
+- A bot with no home chat, no worker and a "needs you" item has no desk and no mark. It shows only in the band at the top, and a snoozed item does not show there. With only items in progress, such a bot is in the quiet corner.
+- **Coffee corner** (next to the Leads room): the workers that finished in the last hour, with up to 3 titles. The number can be low, because a closed terminal can leave the read.
+- When the agent read or the bot list is not complete, there is no lead count and no corner. A finished home chat then gets a desk.
+- **The card** also shows why the agent is in its department, who gave the job, the last step (a tool name), the time of the last report and the last words. A lead card says "Needs you or in progress: N". Waiting and planned items are not read, so they are not in that number.
+
+**"Last words" can show private text.** It is the first line of the last message of the agent, at most 160 characters. A message can hold raw tool output, and thus passwords, keys or other secrets. The page listens only on this computer, needs the key and escapes the text. It does not remove secrets. Do not share your screen or a picture of a card before you read it.
+
 The data needs a key, because other accounts on your computer can reach a local port. The first start makes the key. This command copies your bookmark, with the key, to the clipboard. If you set `OFFICE_PORT`, put that port in the command.
 
 ```sh
@@ -88,7 +100,7 @@ The browser keeps the key in its history and bookmarks, and browser sync can cop
 
 ## What it reads
 
-- Three read-only Orca commands: `orca worktree ps`, `orca bot list` and `orca bot item list`. These give agent states, task titles, the last request to a bot, and open items.
+- Three read-only Orca commands: `orca worktree ps`, `orca bot list` and `orca bot item list`. These give agent states, task titles, the last tool name and last message of an agent, the last request to a bot, and open items.
 - `~/.orca/office-panel/config.json`: your names. The key `ticketPrefixes` (for example `["K"]`) names your ticket codes. A title `K62: fix the date` then shows "Fix the date" on the desk, and `K62` on the small line.
 - `~/.orca/office-panel/progress/<project>.json`: one file for each project in your config.
 
@@ -113,7 +125,7 @@ orca plugin test .
 orca plugin validate .
 orca plugin inspect .
 node tests/make-preview.js preview.html    # one page of the panel, with invented data
-node tests/serve-demo.js 28                # the web page with invented agents (5, 28 or any number): http://127.0.0.1:4748/#demo
+node tests/serve-demo.js 28                # the web page with invented agents (5, 14, 28 or any number): http://127.0.0.1:4748/#demo
 ```
 
 ## Remove
