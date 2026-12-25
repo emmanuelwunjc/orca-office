@@ -87,10 +87,9 @@ if (typeof document !== 'undefined') {
   const show = (html) => {
     const next = new DOMParser().parseFromString(html, 'text/html');
     const focused = app.contains(document.activeElement) ? document.activeElement.dataset.key : undefined;
-    const scrolls = [document.scrollingElement, ...app.querySelectorAll('.floor, .waits, .projects, #details')]
+    const scrolls = [document.scrollingElement, ...app.querySelectorAll('.floor, .waits, #details')]
       .map((node) => [node, node.scrollTop]);
     const head = next.querySelector('[data-from="head"]');
-    app.className = head.dataset.view;
     for (const part of app.querySelectorAll('[data-part]')) patch(part, next.querySelector(`[data-from="${part.dataset.part}"]`));
     pick();
     if (focused !== undefined && document.activeElement?.dataset.key !== focused) {

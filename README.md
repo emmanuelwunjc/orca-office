@@ -76,7 +76,7 @@ node src/web/main.js                     # start. Ctrl+C stops it
 OFFICE_PORT=4800 node src/web/main.js    # a different port
 ```
 
-The page shows what waits for you, the project bars, and rooms with nine desks. A click on a desk shows the details. It asks for new data every 16 seconds, only while you can see it. A line at the top says when the data is old.
+The page is an office seen from above. On top, a band shows who waits for you: it is red only when something waits. Each department is a room, and each agent is a dog at a desk. A configured department with no agent is a small "Closed" room, or "Not known" when the read is not complete. A click on a desk shows the details below the office. It asks for new data every 16 seconds, only while you can see it. A line at the top says when the data is old.
 
 The data needs a key, because other accounts on your computer can reach a local port. The first start makes the key. This command copies your bookmark, with the key, to the clipboard. If you set `OFFICE_PORT`, put that port in the command.
 
@@ -113,7 +113,7 @@ orca plugin test .
 orca plugin validate .
 orca plugin inspect .
 node tests/make-preview.js preview.html    # one page of the panel, with invented data
-node tests/serve-demo.js 30                # the web page with 30 invented agents: http://127.0.0.1:4748/#demo
+node tests/serve-demo.js 28                # the web page with invented agents (5, 28 or any number): http://127.0.0.1:4748/#demo
 ```
 
 ## Remove
@@ -135,6 +135,7 @@ Then delete the `orca-office` folder.
 | `plugin/`, `orca-plugin.json` | The sidebar panel |
 | `src/web/server.js`, `key.js`, `main.js` | The web server and its key |
 | `src/web/page.js`, `client.js`, `style.css` | The web page |
+| `src/web/rooms.mjs` | The room job texts, the furniture, the plant and the window |
 | `src/web/scene.mjs`, `dog.mjs` | The desk drawing and the Shiba |
 
 ## License
