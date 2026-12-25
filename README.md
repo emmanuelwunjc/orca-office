@@ -37,7 +37,7 @@ You need macOS, Orca 1.4.320 or later with plugins on, and Node.js. It was devel
    cp -n config.example.json ~/.orca/office-panel/config.json
    ```
 
-2. Change the names in `~/.orca/office-panel/config.json` to your bots and projects.
+2. Change the names in `~/.orca/office-panel/config.json` to your bots, projects and [departments](#departments).
 3. Install the plugin. In this folder, run:
 
    ```sh
@@ -47,6 +47,27 @@ You need macOS, Orca 1.4.320 or later with plugins on, and Node.js. It was devel
 4. Orca does not install it yet. It shows the access that the plugin gets, and a command with `--approve`. Read the access, then run that command.
 
 **The plugin has the full access of your user account.** Orca has no limited permission for a plugin of this type. "It only reads" is a promise of this code.
+
+### Departments
+
+To put a worker in a department, write the word in brackets in front of its task:
+
+```text
+[QA] Test the export
+```
+
+The page shows the agent in QA, with the title "Test the export". Write 4 to 7 words, at most 60 characters. The page does not check this.
+
+- `[` is the first character. There is no space directly inside the brackets. A space and a title follow `]`.
+- The word is one name in `departments` in your config, in any letter case. Another word stays in the title and has no effect.
+- A bot home chat does not read the word. It goes to `bots[name]`, else to Leads. `[Leads]` from a worker has no effect and stays in the title.
+- A worker with no word goes to `bots[name]` of the bot that started it, then to a `titleWords` match, then to Not sure.
+
+An old config file does not get new names by itself. To get all the departments, add them to your `~/.orca/office-panel/config.json`:
+
+```json
+"departments": ["Leads", "Build", "Review", "QA", "Security", "Release", "Cloud", "Communication", "Intake"]
+```
 
 ### The web page (optional)
 

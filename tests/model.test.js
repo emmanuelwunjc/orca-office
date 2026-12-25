@@ -1,6 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildModel } from '../src/model.js';
+import { render } from '../src/render.js';
+import { fragment } from '../src/web/page.js';
 import { NOW, MIN, CONFIG, agent, worktree, item, raw } from './fixtures/make.js';
 
 const build = (input, at = NOW) => buildModel(input, input.config, at);
@@ -9,13 +11,69 @@ const hostRows = (model) => model.sources.filter((s) => s.name.startsWith('host:
 const desks = (model) => model.departments.flatMap((d) => d.desks.map((desk) => ({ ...desk, department: d.name })));
 const desk = (agentOver, worktreeOver, input = {}) => desks(build(raw({ worktrees: [worktree([agent(agentOver)], worktreeOver)], ...input })))[0];
 
-test('department: config bot, bot home, title word, bot worker, other', () => {
+test('department: config bot, bot home, title word, not sure', () => {
   assert.equal(desk({}, { bot: 'Checker', botHome: true }).department, 'Review');
   assert.equal(desk({}, { bot: 'Keeper', botHome: true }).department, 'Leads');
   assert.equal(desk({ parentPaneKey: 'p', taskTitle: 'Security pass' }).department, 'Security');
-  assert.equal(desk({ parentPaneKey: 'p' }, { bot: 'Keeper' }).department, 'Build');
-  assert.equal(desk({ parentPaneKey: 'p' }).department, 'Other');
-  assert.equal(desk({ taskTitle: 'Security pass' }).department, 'Other');
+  assert.equal(desk({ parentPaneKey: 'p' }, { bot: 'Keeper' }).department, 'Not sure');
+  assert.equal(desk({ parentPaneKey: 'p' }).department, 'Not sure');
+  assert.equal(desk({ taskTitle: 'Security pass' }).department, 'Security', 'also with no parent pane');
+});
+
+const start = (taskTitle, worktreeOver, config = CONFIG) => desk({ taskTitle }, worktreeOver, { config });
+const given = (...args) => [start(...args).department, start(...args).sentence];
+
+test('start word: a department in any letter case leaves the title', () => {
+  assert.deepEqual(given('[QA] Test the export'), ['QA', 'Test the export']);
+  assert.deepEqual(given('  [qa]   Test the export '), ['QA', 'Test the export']);
+  assert.deepEqual(given('[QA] [Build] x'), ['QA', '[Build] x'], 'the first word wins');
+  assert.deepEqual(given('[QA] PR 12: fix the date'), ['QA', 'PR 12: fix the date']);
+  assert.deepEqual(given('[QA] Security pass', { bot: 'Checker' }), ['QA', 'Security pass'], 'before bots and titleWords');
+});
+
+test('start word: a wrong form matches nothing and keeps the full text', () => {
+  for (const title of ['[Design] Draw it', '[QA]Test', '[ QA ] Test', '[QA]', 'Test [QA] it', '[Leads] Plan the week']) {
+    assert.deepEqual(given(title), ['Not sure', title], title);
+  }
+});
+
+test('start word: the list comes from the config', () => {
+  assert.deepEqual(given('[Design] Draw it', {}, { ...CONFIG, departments: ['Design'] }), ['Design', 'Draw it']);
+  const { departments, ...none } = CONFIG;
+  assert.deepEqual(given('[QA] Test it', {}, none), ['Not sure', '[QA] Test it']);
+});
+
+test('start word: a bot home chat does not read it', () => {
+  assert.deepEqual(given('[QA] Test it', { bot: 'Keeper', botHome: true }), ['Leads', '[QA] Test it']);
+  assert.deepEqual(given('[QA] Test it', { bot: 'Checker', botHome: true }), ['Review', '[QA] Test it']);
+});
+
+test('Not sure is the last block, also for a worker that a bot started', () => {
+  const list = [
+    worktree([agent({ parentPaneKey: 'p' })], { bot: 'Keeper' }),
+    worktree([agent({ orcaSessionId: 'b', taskTitle: '[QA] Test it' })]),
+  ];
+  assert.deepEqual(build(raw({ worktrees: list })).departments.map((d) => d.name), ['QA', 'Not sure']);
+});
+
+test('a waiting row of an agent shows the title without the word', () => {
+  const input = raw({ worktrees: [worktree([agent({ state: 'waiting', taskTitle: '[QA] Test the export' })])] });
+  assert.equal(build(input).waiting[0].text, 'Test the export');
+});
+
+test('the panel and the web page show the same departments', () => {
+  const model = build(raw({ worktrees: [worktree([agent({ taskTitle: '[QA] Test the export' })])] }));
+  for (const html of [render(model).html, fragment(model)]) {
+    assert.match(html, /QA/);
+    assert.match(html, /Test the export/);
+    assert.doesNotMatch(html, /\[QA\]/);
+  }
+});
+
+test('rooms: each configured name one time, in order, also with no agent', () => {
+  const config = { ...CONFIG, departments: ['Leads', 'QA', 'Not sure', 'QA', 'Intake'], bots: { Checker: 'Archive' }, titleWords: { a: 'Attic' } };
+  assert.deepEqual(build(raw({ config })).rooms, ['Leads', 'QA', 'Intake']);
+  assert.deepEqual(build(raw({ config: {} })).rooms, []);
 });
 
 test('project: config name, repo, bot home chat, not known', () => {
@@ -183,7 +241,7 @@ test('the model has the expected data shape, key for key', () => {
     progress: { Lighthouse: JSON.stringify({ done: 1, total: 2, updatedAt: new Date(NOW).toISOString() }) },
   }));
   const keys = (o) => Object.keys(o).join();
-  assert.equal(keys(model), 'error,readAt,waitingComplete,departmentsComplete,ticketPrefixes,waiting,projects,departments,sources');
+  assert.equal(keys(model), 'error,readAt,waitingComplete,departmentsComplete,ticketPrefixes,waiting,projects,departments,rooms,sources');
   assert.equal(keys(model.waiting[0]), 'key,project,text,since,from,by');
   assert.equal(keys(model.projects[0]), 'name,known,state,done,total,unit,goal,updatedAt,old');
   assert.equal(keys(model.departments[0]), 'name,working,status,desks');
