@@ -200,6 +200,7 @@ if (typeof document !== 'undefined') {
     const active = app.contains(document.activeElement) ? document.activeElement : null;
     const inCard = active?.closest('.card')?.dataset.key;
     const onDesk = active?.matches('.desk') ? active.dataset.key : undefined;
+    const item = active?.closest('.corner li');
     const scrolls = [document.scrollingElement, ...app.querySelectorAll('.floor, .waits, .card')]
       .map((node) => [node, node.scrollTop]);
     const head = next.querySelector('[data-from="head"]');
@@ -216,6 +217,11 @@ if (typeof document !== 'undefined') {
     // The desk of the focus can move into the corner. The focus goes with it, not to the page body.
     const gone = inCard ?? back;
     if (gone !== undefined && !deskOf(gone)) cornerOf(gone)?.focus({ preventScroll: true });
+    // And back: the focus of a corner item goes to the desk that returns, else to the new item.
+    if (item && !app.contains(document.activeElement)) {
+      const desk = item.dataset.desks.split(' ').map(deskOf).find(Boolean);
+      (desk ?? app.querySelector(`.corner li[data-key="${CSS.escape(item.dataset.key)}"]`))?.focus({ preventScroll: true });
+    }
     for (const [node, top] of scrolls) node.scrollTop = top;
     return Number(head.dataset.at) || null;
   };
@@ -281,7 +287,7 @@ if (typeof document !== 'undefined') {
   });
   document.addEventListener('pointerover', (event) => { if (event.pointerType !== 'touch') point(keyOf(event.target)); });
   document.documentElement.addEventListener('pointerleave', () => point(null));
-  document.addEventListener('keydown', (event) => { if (event.key === 'Escape' && shown !== null) close(); });
+  document.addEventListener('keydown', (event) => { if (event.key === 'Escape' && cardOf(shown)) close(); });
   // A scroll inside the card moves nothing on the page.
   document.addEventListener('scroll', (event) => { if (!event.target.closest?.('.card')) soon(); }, { capture: true, passive: true });
   window.addEventListener('resize', soon);
