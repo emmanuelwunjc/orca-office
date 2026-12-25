@@ -82,11 +82,11 @@ The page is an office seen from above. On top, a band shows who waits for you: i
 
 A lead is a bot home chat of a bot with no department in `bots`, or with `Leads`. Its desk shows how many workers of its bot are not done.
 
-- **Quiet corner** (in the Leads room): a lead bot with nothing to do, as a small drawing and its name. Its home chat is done or it has none, each of its workers is done, and its item list is read, complete, current and has no open "needs you" item. A bot with no home chat says "Not known" there. In each other case the home chat keeps its desk, and a finished chat says "Done". A bot gets one such desk, for its newest finished home chat.
-- A bot with no home chat, no worker and an open item has no desk and no mark. It shows only in the band at the top.
+- **Quiet corner** (in the Leads room): a lead bot with nothing to do, as a small drawing and its name. Its home chat is done or it has none, each of its workers is done, and its item list is read, complete, current and has no open "needs you" item, also no snoozed one. A bot with no home chat says "Not known" there. In each other case the home chat keeps its desk, and a finished chat says "Chat done". A bot gets one such desk, for its newest finished home chat.
+- A bot with no home chat, no worker and a "needs you" item has no desk and no mark. It shows only in the band at the top, and a snoozed item does not show there. With only items in progress, such a bot is in the quiet corner.
 - **Coffee corner** (next to the Leads room): the workers that finished in the last hour, with up to 3 titles. The number can be low, because a closed terminal can leave the read.
 - When the agent read or the bot list is not complete, there is no lead count and no corner. A finished home chat then gets a desk.
-- **The card** also shows why the agent is in its department, who gave the job, the last step (a tool name), the time of the last report and the last words.
+- **The card** also shows why the agent is in its department, who gave the job, the last step (a tool name), the time of the last report and the last words. A lead card says "Needs you or in progress: N". Waiting and planned items are not read, so they are not in that number.
 
 **"Last words" can show private text.** It is the first line of the last message of the agent, at most 160 characters. A message can hold raw tool output, and thus passwords, keys or other secrets. The page listens only on this computer, needs the key and escapes the text. It does not remove secrets. Do not share your screen or a picture of a card before you read it.
 

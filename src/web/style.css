@@ -114,7 +114,7 @@ progress::-webkit-progress-value { background: var(--color-accent); }
 .yellow { --c: var(--color-yellow); --bg: var(--color-yellow-bg); }
 .green { --c: var(--color-green); --bg: var(--color-green-bg); }
 .gray { --c: var(--color-gray); --bg: var(--color-gray-bg); }
-.done { --c: var(--color-soft); --bg: var(--color-paper-2); }
+.done { --c: var(--color-soft); }
 .none { --c: var(--color-soft); }
 [data-hue="0"] { --dept: var(--color-dept-0); }
 [data-hue="1"] { --dept: var(--color-dept-1); }
@@ -140,11 +140,13 @@ progress::-webkit-progress-value { background: var(--color-accent); }
 /* The quiet corner of the Leads room, and the coffee corner beside that room. */
 .corner { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-3xs) var(--space-sm); font-size: var(--text-mini); --c: var(--color-gray); }
 .corner li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3xs); }
+.corner li:focus-visible { outline: var(--ring) dashed var(--color-ink); }
 .corner .dog { width: auto; height: var(--dog); }
 .coffee { flex: 0 1 var(--coffee); min-width: 0; padding: var(--space-3xs) var(--space-2xs); border: var(--partition) solid var(--color-wall); border-radius: var(--radius); background: var(--color-surface); font-size: var(--text-mini); }
 .coffee .sign { flex-wrap: wrap; justify-content: space-between; border-color: var(--color-wall); }
 .room.lead:has(+ .coffee) { flex: 1 1 calc(100% - var(--coffee) - var(--corridor)); }
 #app[data-old] :is(.crew, .corner, .coffee) { display: none; }
+#app[data-old] .card :is([data-key="items"], [data-key="report"]) { display: none; }
 
 /* The drawing has one height for every desk. */
 .scene { flex: none; height: var(--dog); aspect-ratio: 200 / 112; }

@@ -173,7 +173,7 @@ test('the desk shows department, state mark and word, project; the details show 
   assert.match(text, /Last request/);
   assert.doesNotMatch(plain(html(many(1))), /Last request/);
   const lead = raw({ worktrees: [worktree([agent()], { bot: 'Keeper', botHome: true })], items: [1, 2].map((n) => item({ uid: `u${n}`, status: 'in_progress', title: `Task ${n}`, chat: { id: 'session-1' }, updatedAt: n })) });
-  assert.match(plain(html(lead)), /Task 2 .*Open items: 2 .*Keeper/);
+  assert.match(plain(html(lead)), /Task 2 .*Needs you or in progress: 2 .*Keeper/);
   const other = raw({ worktrees: [worktree([agent()], { bot: 'Checker', botHome: true })], bots: ['Checker'], items: [1, 2].map((n) => item({ uid: `u${n}`, status: 'in_progress', title: `Task ${n}`, chat: { id: 'session-1' }, updatedAt: n })) });
   assert.match(plain(html(other)), /Task 2 .*1 more in progress/);
 });
@@ -350,10 +350,10 @@ test('card rows of a lead and of a worker', () => {
   const work = worktree([agent({ orcaSessionId: 'w', parentPaneKey: 'pane-Keeper', taskTitle: '[Build] Add it' })], { bot: 'Keeper' });
   const text = html(raw({ worktrees: [home(), work], items: [item(), item({ uid: 'b', status: 'in_progress', chat: { id: 'home-Keeper' } }), item({ uid: 'c', status: 'in_progress', chat: { id: 'home-Keeper' } })] }));
   const lead = card(text, 'home-Keeper');
-  assert.match(lead, /Leads, bot home chat .*Agents now: 1 .*Open items: 3 .*Last step: Edit .*Last report: 2 min ago .*Last words: The map has a new layer\./);
+  assert.match(lead, /Leads, bot home chat .*Agents now: 1 .*Needs you or in progress: 3 .*Last step: Edit .*Last report: 2 min ago .*Last words: The map has a new layer\./);
   assert.doesNotMatch(lead, /more in progress|Job from/);
   assert.match(card(text, 'w'), /Build, word in the start text .*Job from Keeper, from its home chat .*Last step: Edit/);
-  assert.doesNotMatch(card(text, 'w'), /Agents now|Open items/);
+  assert.doesNotMatch(card(text, 'w'), /Agents now|Needs you or in progress/);
   assert.match(plain(text.match(/<button [^>]*data-key="home-Keeper".*?<\/button>/s)[0]).trim(), /Keeper .*1 agent$/);
 });
 
@@ -368,10 +368,11 @@ test('last words are escaped', () => {
   assert.ok(text.includes('<bdi>&lt;img src=x&gt;</bdi>'));
 });
 
-test('a done home desk: "Done" and "Finished", never "Not known" or "In work"', () => {
+test('a done home desk: "Chat done" and "Chat finished", never "Not known" or "In work"', () => {
   const text = html(raw({ worktrees: [home({ state: 'done', updatedAt: undefined, stateStartedAt: undefined })], items: [item()] }));
   assert.deepEqual(keys(text), ['home-Keeper']);
-  assert.match(card(text, 'home-Keeper'), /Done .*Finished/);
+  assert.match(card(text, 'home-Keeper'), /Chat done .*Chat finished/);
+  assert.match(plain(text.match(/<button [^>]*data-key="home-Keeper".*?<\/button>/s)[0]), /✓ Chat done /);
   assert.doesNotMatch(card(text, 'home-Keeper'), /Not known|not known|In work/);
   assert.match(plain(text), /0 agents\./);
   assert.match(page.css, /#app\[data-old\] :is\(\.desk, \.detail\):not\(\.red, \.done\) \.mark/);
@@ -381,7 +382,7 @@ test('quiet corner: in the open Leads room, "Not known" only with no home chat',
   const text = html(raw({ worktrees: [home({ state: 'done' })], bots: ['Keeper', 'Baker'] }));
   assert.deepEqual(roomsOf(text)[0], ['Leads', 'lead']);
   assert.doesNotMatch(text.match(/data-key="room:Leads[^>]*>/)[0] + roomText(text, 'Leads'), /Closed/);
-  const items = [...text.matchAll(/<li data-key="quiet:(\w+)">(.*?)<\/li>/gs)].map((m) => [m[1], plain(m[2]).trim()]);
+  const items = [...text.matchAll(/<li data-key="quiet:(\w+)"[^>]*>(.*?)<\/li>/gs)].map((m) => [m[1], plain(m[2]).trim()]);
   assert.deepEqual(items.map(([bot, words]) => [bot, /Not known/.test(words)]), [['Keeper', false], ['Baker', true]]);
   assert.match(text, /class="dog"/);
   assert.equal(keys(text).length, 0);
@@ -398,4 +399,16 @@ test('coffee corner next to the Leads room, only with a finished worker', () => 
 
 test('an old page hides the lead count, the quiet corner and the coffee corner', () => {
   assert.match(page.css, /#app\[data-old\] :is\(\.crew, \.corner, \.coffee\) \{ display: none; \}/);
+});
+
+test('the corner item of a bot can take the focus of its desk', () => {
+  const text = html(raw({ worktrees: [home({ state: 'done' })], bots: ['Keeper', 'Baker'] }));
+  assert.match(text, /<li data-key="quiet:Keeper" data-desks="home-Keeper" tabindex="-1">/);
+  assert.match(text, /<li data-key="quiet:Baker" data-desks="" tabindex="-1">/);
+  assert.match(page.js, /data-desks~=/);
+  assert.match(page.css, /\.corner li:focus-visible \{/);
+});
+
+test('an old page hides the item count and the age of the last report', () => {
+  assert.match(page.css, /#app\[data-old\] \.card :is\(\[data-key="items"\], \[data-key="report"\]\) \{ display: none; \}/);
 });

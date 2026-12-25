@@ -8,7 +8,7 @@ const RANK = ['red', 'yellow', 'gray', 'green'];
 const STATES = ['working', 'waiting', 'blocked', 'done'];
 const ITEM_STATES = ['needs_you', 'in_progress'];
 const LINE_BREAK = /[\r\n\u2028\u2029]/;
-const LAST_WORDS = 160; // characters
+const CARD_TEXT = 160; // characters
 const FINISHED = 60 * MINUTE; // the coffee corner
 const COFFEE_TITLES = 3;
 const NOT_A_REQUEST = /^\s*(<|────)/; // markup, or a relay header
@@ -97,10 +97,10 @@ function homeWork(bot, agent, open, fresh, atWork) {
   return fresh.has(bot) ? work('none', 'No open work') : work('unknown', 'Work not known');
 }
 
-// The first line of the last message. It is outside text and can be private.
-function lastWords(message) {
-  const [first] = (text(message)?.trim() ?? '').split(LINE_BREAK);
-  return text([...first.trim()].slice(0, LAST_WORDS).join(''));
+// The first line of a text of an agent, at most 160 characters. It is outside text and can be private.
+function firstLine(value) {
+  const [first] = (text(value)?.trim() ?? '').split(LINE_BREAK);
+  return text([...first.trim()].slice(0, CARD_TEXT).join(''));
 }
 
 // The bot of a worker, and whether its parent is the home chat of that bot.
@@ -226,8 +226,8 @@ export function buildModel(raw, rawConfig, nowMs) {
       more: work.more,
       reason,
       jobFrom: jobFrom(worktree, agent, homePanes),
-      tool: text(agent.toolName),
-      words: lastWords(agent.lastAssistantMessage),
+      tool: firstLine(agent.toolName),
+      words: firstLine(agent.lastAssistantMessage),
       agents: null, // only on the desk of a lead
       openItems: null,
     };
@@ -280,7 +280,7 @@ export function buildModel(raw, rawConfig, nowMs) {
   // A lead with nothing to do. Each doubt keeps its desk.
   const done = (e) => e.agent.state === 'done';
   const quiet = counted ? list(raw.bots.data?.bots).map((b) => b.name).filter((bot) => (own(config.bots, bot) ?? 'Leads') === 'Leads'
-    && openItems(bot) !== null && !needsYou.some((i) => i.bot === bot)
+    && openItems(bot) !== null && !items.some((i) => i.status === 'needs_you' && i.bot === bot)
     && entries.every((e) => e.bot !== bot || done(e))) : [];
 
   // A done home chat has one desk for its bot: the newest, when no home chat of the bot is at work.
@@ -303,7 +303,10 @@ export function buildModel(raw, rawConfig, nowMs) {
     departments: departmentsOf(config, entries),
     // Only the web page reads the next three. The panel does not change.
     homeDesks: [...homeDesks.values()],
-    corner: counted ? quiet.map((bot) => ({ name: mapped(config, bot), chat: homes.some((e) => e.bot === bot) })) : null,
+    corner: counted ? quiet.map((bot) => {
+      const chats = homes.filter((e) => e.bot === bot);
+      return { name: mapped(config, bot), chat: chats.length > 0, desks: chats.map((e) => e.desk.key).filter(Boolean) };
+    }) : null,
     coffee,
     // Every configured department, also with no agent.
     rooms: [...new Set(config.departments ?? [])].filter((name) => name !== NOT_SURE),

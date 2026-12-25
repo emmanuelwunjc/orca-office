@@ -284,9 +284,9 @@ const homeDesk = (model) => model.homeDesks.map((d) => d.key);
 
 test('corner: a bot with a done home chat and done workers has no desk', () => {
   const model = floor([home({ state: 'done' }), crew(['done'])]);
-  assert.deepEqual(model.corner, [{ name: 'Keeper', chat: true }]);
+  assert.deepEqual(model.corner, [{ name: 'Keeper', chat: true, desks: ['home-Keeper'] }]);
   assert.deepEqual([desks(model), model.homeDesks], [[], []]);
-  assert.deepEqual(floor([]).corner, [{ name: 'Keeper', chat: false }], 'no home chat');
+  assert.deepEqual(floor([]).corner, [{ name: 'Keeper', chat: false, desks: [] }], 'no home chat');
 });
 
 test('corner: a lead that works or waits with no worker keeps its desk', () => {
@@ -300,6 +300,8 @@ test('corner: an open "needs you" item keeps the desk of a done chat', () => {
   const model = floor([home({ state: 'done' })], { items: [item()] });
   assert.deepEqual([quiet(model), homeDesk(model)], [[], ['home-Keeper']]);
   assert.equal(model.homeDesks[0].status, 'done');
+  const snoozed = floor([home({ state: 'done' })], { items: [item({ snoozedUntil: NOW + MIN })] });
+  assert.deepEqual([quiet(snoozed), homeDesk(snoozed), snoozed.waiting], [[], ['home-Keeper'], []], 'a snoozed item is open');
   assert.equal(model.homeDesks[0].department, 'Leads');
   assert.deepEqual(model.departments, [], 'the panel does not get a done home chat');
 });
@@ -384,4 +386,5 @@ test('card facts: job from, tool and last words', () => {
   assert.equal(desk({ lastAssistantMessage: `\n  ${'\u{1F415}'.repeat(200)}` }).words, '\u{1F415}'.repeat(160));
   const bare = desk({ toolName: undefined, lastAssistantMessage: null, updatedAt: undefined });
   assert.deepEqual([bare.tool, bare.words, bare.quietMinutes], [null, null, null]);
+  assert.equal(desk({ toolName: `${'x'.repeat(200)}\nmore` }).tool, 'x'.repeat(160), 'one line, with the same limit');
 });

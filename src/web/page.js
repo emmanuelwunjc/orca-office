@@ -5,7 +5,7 @@ import { dog, dogCss } from './dog.mjs';
 import { scene } from './scene.mjs';
 import { coffeeCorner, furniture, job, plant, quietCorner, windowPane, HUES, LEADS, NOT_SURE } from './rooms.mjs';
 
-const STATE = { red: ['■', 'Waits'], yellow: ['▲', 'Quiet'], gray: ['○', 'Not known'], green: ['●', 'Works'], done: ['✓', 'Done'] };
+const STATE = { red: ['■', 'Waits'], yellow: ['▲', 'Quiet'], gray: ['○', 'Not known'], green: ['●', 'Works'], done: ['✓', 'Chat done'] };
 const ORDER = Object.keys(STATE); // waiting first, then quiet, not known, at work, done
 const FULL = 40; // a title up to this length always shows in full
 const ROOMY = 20; // with this many agents or fewer, each open room has a larger piece of furniture
@@ -65,7 +65,7 @@ function room({ name, hue, desks, complete, roomy, corner = '' }) {
 }
 
 // A lead with nothing to do: a sleeping dog and its name. With no home chat its state is not known.
-const quietBot = ({ name, chat }) => `<li data-key="quiet:${esc(name)}">${dog('yellow')}<span>${bdi(name)}</span>`
+const quietBot = ({ name, chat, desks }) => `<li data-key="quiet:${esc(name)}" data-desks="${esc(desks.join(' '))}" tabindex="-1">${dog('yellow')}<span>${bdi(name)}</span>`
   + `${chat ? '' : ` ${mark('gray')}`}</li>`;
 
 const coffee = ({ count, titles, more }) => coffeeCorner(count, [
@@ -115,8 +115,8 @@ function detail(desk) {
     + fact('department', `${bdi(desk.department)}, ${desk.reason}`)
     + fact('job', desk.jobFrom && `Job from ${bdi(desk.jobFrom)}`)
     + fact('agents', known(desk.agents) && `Agents now: ${desk.agents}`)
-    + fact('items', known(desk.openItems) && `Open items: ${desk.openItems}`)
-    + fact('work', done ? 'Finished' : desk.minutes === null ? 'In work: not known' : `In work ${duration(desk.minutes)}`)
+    + fact('items', known(desk.openItems) && `Needs you or in progress: ${desk.openItems}`)
+    + fact('work', done ? 'Chat finished' : desk.minutes === null ? 'In work: not known' : `In work ${duration(desk.minutes)}`)
     + fact('from', desk.from === 'request' && 'Last request')
     + fact('more', !lead && desk.more > 0 && `${desk.more} more in progress`)
     + fact('tool', desk.tool && `Last step: ${bdi(desk.tool)}`)

@@ -73,6 +73,8 @@ if (typeof document !== 'undefined') {
 
   const cardOf = (key) => [...app.querySelectorAll('.card')].find((card) => card.dataset.key === key);
   const deskOf = (key) => desks().find((desk) => desk.dataset.key === key);
+  // The item in the quiet corner that took the place of a desk.
+  const cornerOf = (key) => app.querySelector(`.corner [data-desks~="${CSS.escape(key)}"]`);
   const keyOf = (node) => node?.closest?.('.desk, .card')?.dataset.key ?? null;
 
   // The boxes of all text outside the cards, one box for each line of text.
@@ -211,6 +213,9 @@ if (typeof document !== 'undefined') {
     } else if (back !== undefined && document.activeElement?.dataset.key !== back) {
       deskOf(back)?.focus({ preventScroll: true });
     }
+    // The desk of the focus can move into the corner. The focus goes with it, not to the page body.
+    const gone = inCard ?? back;
+    if (gone !== undefined && !deskOf(gone)) cornerOf(gone)?.focus({ preventScroll: true });
     for (const [node, top] of scrolls) node.scrollTop = top;
     return Number(head.dataset.at) || null;
   };
