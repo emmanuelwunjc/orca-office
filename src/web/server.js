@@ -1,4 +1,4 @@
-// The office web server: four GET paths on 127.0.0.1. Orca is read only when /data has the key.
+// The office web server: five GET paths on 127.0.0.1. Orca is read only when /data has the key.
 import { createServer } from 'node:http';
 import { timingSafeEqual } from 'node:crypto';
 import { buildModel } from '../model.js';
@@ -13,7 +13,7 @@ const HEADERS = Object.freeze({
 const HTML = 'text/html; charset=utf-8';
 const PLAIN = 'text/plain; charset=utf-8';
 
-// `page` is { shell, css, js, fragment(model) }.
+// `page` is { shell, css, js, tie, fragment(model) }.
 export function createOfficeServer({ collector, page, now = Date.now, port, key, log = console.error }) {
   if (!key) throw new Error('a key is necessary'); // an empty key would match a request with no header
   const secret = Buffer.from(key);
@@ -21,6 +21,7 @@ export function createOfficeServer({ collector, page, now = Date.now, port, key,
     ['/', [HTML, page.shell]],
     ['/app.css', ['text/css; charset=utf-8', page.css]],
     ['/app.js', ['text/javascript; charset=utf-8', page.js]],
+    ['/tie.mjs', ['text/javascript; charset=utf-8', page.tie]], // app.js imports it
   ]);
   let building = null;
 

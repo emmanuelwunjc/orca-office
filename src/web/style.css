@@ -22,6 +22,7 @@
   --radius: .5rem; --peek: 32dvh; --bar-width: 14rem;
   --dog: 1.5rem; --desk: 6.875rem; --prop: 2.5rem; --plant: 1.5rem; --pane: 2.125rem; --door: 2.5rem;
   --frame: .375rem; --partition: .25rem; --corridor: .375rem; --ring: .2rem; --hair: 1px; --rim: 2px; --bar: .5rem; --board: 1.75rem;
+  --card: 18rem; --card-gap: .5rem; /* the card, and its distance from a desk or a sign */
 }
 * { box-sizing: border-box; margin: 0; padding: 0; }
 html, body { overflow-x: clip; }
@@ -33,7 +34,7 @@ ul { list-style: none; }
 [hidden] { display: none !important; }
 .sr { position: absolute; width: var(--hair); height: var(--hair); overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
-/* Top to bottom: header line, waiting band, office, details. The page scrolls. */
+/* Top to bottom: header line, waiting band, office. The page scrolls. */
 #app { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--corridor); padding: var(--space-3xs) var(--space-sm) var(--space-sm); }
 header:not(.sign) { display: flex; flex-wrap: wrap; gap: var(--space-xs); align-items: baseline; justify-content: space-between; }
 [data-part="head"] { flex: 1; display: flex; flex-wrap: wrap; gap: var(--space-xs); align-items: baseline; }
@@ -102,7 +103,7 @@ progress::-webkit-progress-value { background: var(--color-accent); }
 .desk.red { border-color: var(--color-red); background: var(--color-red-bg); }
 .desk:hover { filter: brightness(.97); }
 .desk:active { filter: brightness(.93); }
-.desk[aria-pressed="true"] { outline: var(--ring) solid var(--color-accent); }
+.desk:is([aria-pressed="true"], [data-shown]) { outline: var(--ring) solid var(--color-ink); }
 .desk:focus-visible { outline: var(--ring) dashed var(--color-ink); }
 .mark { font-weight: 700; font-size: var(--text-mini); color: var(--c); }
 .mark [aria-hidden] { font-size: 1.25em; line-height: 0; }
@@ -148,12 +149,19 @@ progress::-webkit-progress-value { background: var(--color-accent); }
 .scene .lamp { stroke: var(--color-ink); stroke-width: 4; }
 .scene .keys { stroke: var(--color-ink); stroke-width: 5; }
 
-#details { border: var(--rim) solid var(--color-accent); border-radius: var(--radius); padding: var(--space-2xs) var(--space-xs); display: grid; gap: var(--space-3xs); }
-.detail { display: grid; gap: var(--space-3xs); }
+/* The card and its line. The script gives the card its place. No motion. */
+#cards { display: contents; }
+.card { inset: 0 auto auto 0; margin: 0; width: var(--card); max-width: 100%; max-height: 100%; overflow: auto; border: var(--rim) solid var(--color-ink); border-radius: var(--radius); padding: var(--space-2xs) var(--space-xs); background: var(--color-surface); color: var(--color-ink); }
+.card:popover-open { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-content: start; gap: var(--space-3xs) var(--space-2xs); }
+.card > p { grid-column: 1 / -1; }
+.close { align-self: start; font: inherit; font-size: var(--text-mini); padding: var(--space-3xs) var(--space-2xs); color: var(--color-ink); background: var(--color-paper); border: var(--hair) solid var(--color-wood-dark); border-radius: var(--radius); cursor: pointer; }
+.close:focus-visible { outline: var(--ring) dashed var(--color-ink); }
+.card[data-sheet] { inset: auto 0 0 0; width: 100%; max-height: var(--peek); border-radius: var(--radius) var(--radius) 0 0; }
+#tie { position: fixed; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+#tie path { fill: none; stroke: var(--color-ink); stroke-width: var(--rim); stroke-linejoin: round; }
 
-/* Narrow: one room per line, and the details stay in reach at the bottom. */
+/* Narrow: one room per line. */
 @media (max-width: 60rem) {
   .rooms .shut { grid-column: 1; grid-row: auto; }
   .open > .room { flex-basis: 100%; }
-  #details { position: sticky; bottom: var(--space-2xs); background: var(--color-paper); max-height: var(--peek); overflow: auto; }
 }

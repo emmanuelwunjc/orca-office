@@ -75,9 +75,9 @@ test('each other path or method: 404', async (t) => {
 
 test('the static parts hold no data and start no read; each reply has the safety headers', async (t) => {
   const r = await rig(t);
-  const replies = [await r.get('/', {}), await r.get('/app.css', {}), await r.get('/app.js', {})];
+  const replies = [await r.get('/', {}), await r.get('/app.css', {}), await r.get('/app.js', {}), await r.get('/tie.mjs', {})];
   assert.deepEqual(replies.map((x) => [x.status, x.headers['content-type'].split(';')[0]]),
-    [[200, 'text/html'], [200, 'text/css'], [200, 'text/javascript']]);
+    [[200, 'text/html'], [200, 'text/css'], [200, 'text/javascript'], [200, 'text/javascript']]);
   assert.deepEqual(r.calls, []);
   replies.push(await r.get(), await r.get('/x'), await r.get('/data', {}));
   for (const { headers, body } of replies) {
@@ -88,7 +88,7 @@ test('the static parts hold no data and start no read; each reply has the safety
     assert.equal(headers['access-control-allow-origin'], undefined);
     assert.ok(!(JSON.stringify(headers) + body).includes(KEY));
   }
-  assert.ok(replies.slice(0, 3).every((x) => !x.body.includes('Add the print layout')));
+  assert.ok(replies.slice(0, 4).every((x) => !x.body.includes('Add the print layout')));
   assert.deepEqual(r.logs, []);
 });
 
