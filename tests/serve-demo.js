@@ -1,6 +1,6 @@
 // The real server with invented data: node tests/serve-demo.js [agents] [stop-after=N]
 // 5 and 28 agents are fixed offices with all departments of config.example.json. Other numbers change at each read.
-// Address: http://127.0.0.1:4748/#demo. It does not read or make the real key file.
+// Address: http://127.0.0.1:4748/#demo (OFFICE_PORT changes the port). It does not read or make the real key file.
 import { readFileSync } from 'node:fs';
 import { basename } from 'node:path';
 import { createCollector } from '../src/collect.js';
@@ -9,6 +9,7 @@ import { page } from '../src/web/page.js';
 import { agent, item, worktree, psReply, botsReply, itemsReply, MIN } from './fixtures/make.js';
 
 const [, , size = '14', stop = ''] = process.argv;
+const port = Number(process.env.OFFICE_PORT ?? 4748);
 const after = stop.startsWith('stop-after=') ? Number(stop.slice(11)) : Infinity;
 const PROJECTS = ['lighthouse', 'year-book', 'kite-days'];
 const WORK = ['[Build] Add the print layout.', '[Review] K62 round 2: check only the fix', '[Build] Draw the map of the harbor and the three small islands next to it.', '[QA] #12: fix the date', '[Security] Check two licenses', '[Release] PR 34 - add a print view', '[Intake] Write the help page'];
@@ -90,5 +91,5 @@ const files = {
   'Year Book.json': JSON.stringify({ state: 'Almost complete', updatedAt: new Date().toISOString() }),
 };
 const collector = createCollector({ run, readText: async (path) => files[basename(path)], home: '/demo' });
-await createOfficeServer({ collector, page, port: 4748, key: 'demo' }).listen();
-console.log('demo: http://127.0.0.1:4748/#demo');
+await createOfficeServer({ collector, page, port, key: 'demo' }).listen();
+console.log(`demo: http://127.0.0.1:${port}/#demo`);

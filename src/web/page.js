@@ -40,7 +40,7 @@ function cell(desk) {
   const lead = desk.department === LEADS;
   const about = [project(desk.project), ...desk.tags.map(bdi)];
   const title = [...desk.task].length > FULL ? 'task long' : 'task';
-  return `<li class="cell" data-key="cell:${esc(desk.key)}"><button type="button" class="desk ${desk.status}" data-key="${esc(desk.key)}" aria-pressed="false" aria-controls="details">`
+  return `<li class="cell" data-key="cell:${esc(desk.key)}"><button type="button" class="desk ${desk.status}" data-key="${esc(desk.key)}" aria-pressed="false">`
     + `${marks(desk.status)}${sr(bdi(desk.department))}${scene(desk.status)}<span class="sr">, </span><span class="${title}">${bdi(desk.task)}</span>`
     + (lead ? `<span class="name"><span class="sr">, </span>${small(about)}</span>` : sr(small(about)))
     + '</button></li>';
@@ -91,16 +91,19 @@ function tally(desks) {
   return `<p class="tally" data-key="tally">${counts.join(' ')}</p>`;
 }
 
+// The card of a desk. Each part has its own key, so an update changes only the part that is new.
 function detail(desk) {
-  const notes = [
-    bdi(desk.department),
-    desk.minutes === null ? 'In work: not known' : `In work ${duration(desk.minutes)}`,
-    desk.status === 'yellow' && desk.quietMinutes !== null && `No report for ${duration(desk.quietMinutes)}`,
-    desk.from === 'request' && 'Last request',
-    desk.more > 0 && `${desk.more} more in progress`,
-  ].filter(Boolean).join('. ');
-  return `<div class="detail ${desk.status}" data-key="${esc(desk.key)}" hidden><h2>${project(desk.project)} ${marks(desk.status)}</h2>`
-    + `<p>${bdi(desk.sentence ?? desk.task)}</p><p class="meta">${notes}.</p></div>`;
+  const fact = (key, text) => (text ? `<p class="meta" data-key="${key}">${text}</p>` : '');
+  return `<div class="card detail ${desk.status}" popover="manual" role="dialog" aria-label="Desk details: ${esc(desk.task)}, ${esc(desk.project ?? 'Project not known')}" data-key="${esc(desk.key)}">`
+    + `<header data-key="head"><h2>${project(desk.project)} ${marks(desk.status)}</h2></header>`
+    + '<button type="button" class="close" data-key="close">Close</button>'
+    + `<p data-key="task">${bdi(desk.sentence ?? desk.task)}</p>`
+    + fact('department', bdi(desk.department))
+    + fact('work', desk.minutes === null ? 'In work: not known' : `In work ${duration(desk.minutes)}`)
+    + fact('quiet', desk.status === 'yellow' && desk.quietMinutes !== null && `No report for ${duration(desk.quietMinutes)}`)
+    + fact('from', desk.from === 'request' && 'Last request')
+    + fact('more', desk.more > 0 && `${desk.more} more in progress`)
+    + '</div>';
 }
 
 function waitRow(row, readAt, prefixes) {
@@ -164,7 +167,7 @@ export function fragment(model) {
     `<ul data-from="waits">${waiting.map((row) => waitRow(row, readAt, model.ticketPrefixes)).join('')}</ul>`,
     `<ul data-from="projects">${projects.map(bar).join('')}</ul>`,
     `<div data-from="window">${known && readAt !== null ? `<div data-key="pane">${windowPane(readAt)}</div>` : ''}</div>`,
-    `<div data-from="details">${desks.map(detail).join('')}</div>`,
+    `<div data-from="details">${[...desks].sort((a, b) => (a.key < b.key ? -1 : 1)).map(detail).join('')}</div>`,
     `<div data-from="rooms">${known ? office(model, desks) : ''}</div>`,
   ].join('');
 }
@@ -177,7 +180,8 @@ const SHELL = `<!doctype html>
 <p id="line" role="status">Reading.</p>
 <section class="waits"><h2 data-part="count"></h2><ul data-part="waits"></ul></section>
 <div class="floor"><h2 class="sr">Rooms</h2><div class="topwall"><ul data-part="projects" aria-label="Projects"></ul><div data-part="window"></div></div><div class="rooms" data-part="rooms"></div></div>
-<aside id="details" aria-live="polite" aria-label="Desk details"><p id="none" class="meta">Select a desk.</p><div data-part="details"></div></aside>
+<div id="cards" data-part="details"></div>
+<svg id="tie" aria-hidden="true" focusable="false"><path/></svg>
 </main></body></html>`;
 
 const file = (name) => readFileSync(new URL(name, import.meta.url), 'utf8');
@@ -186,5 +190,6 @@ export const page = Object.freeze({
   shell: SHELL,
   css: `${file('./style.css')}${dogCss}\n`,
   js: file('./client.js'),
+  tie: file('./tie.mjs'),
   fragment,
 });
