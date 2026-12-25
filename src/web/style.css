@@ -22,7 +22,7 @@
   --radius: .5rem; --peek: 32dvh; --bar-width: 14rem;
   --dog: 1.5rem; --desk: 6.875rem; --prop: 2.5rem; --plant: 1.5rem; --pane: 2.125rem; --door: 2.5rem;
   --frame: .375rem; --partition: .25rem; --corridor: .375rem; --ring: .2rem; --hair: 1px; --rim: 2px; --bar: .5rem; --board: 1.75rem;
-  --card: 18rem; --card-gap: .5rem; /* the card, and its distance from a desk or a sign */
+  --coffee: 14rem; --card: 28rem; --card-gap: .5rem; /* the card, and its distance from a desk or a sign */
 }
 * { box-sizing: border-box; margin: 0; padding: 0; }
 html, body { overflow-x: clip; }
@@ -114,6 +114,7 @@ progress::-webkit-progress-value { background: var(--color-accent); }
 .yellow { --c: var(--color-yellow); --bg: var(--color-yellow-bg); }
 .green { --c: var(--color-green); --bg: var(--color-green-bg); }
 .gray { --c: var(--color-gray); --bg: var(--color-gray-bg); }
+.done { --c: var(--color-soft); --bg: var(--color-paper-2); }
 .none { --c: var(--color-soft); }
 [data-hue="0"] { --dept: var(--color-dept-0); }
 [data-hue="1"] { --dept: var(--color-dept-1); }
@@ -131,10 +132,19 @@ progress::-webkit-progress-value { background: var(--color-accent); }
 #app[data-old] .tally { display: none; }
 #app[data-old] .sign .now, #app[data-old] [data-key="agents"] { display: none; }
 #app[data-old] .sign .was { display: inline; }
-#app[data-old] :is(.desk, .detail):not(.red) { --c: var(--color-gray); --bg: var(--color-gray-bg); }
-#app[data-old] :is(.desk, .detail):not(.red) .scene { filter: grayscale(1); }
-#app[data-old] :is(.desk, .detail):not(.red) .mark { display: none; }
-#app[data-old] :is(.desk, .detail):not(.red) .mark.was { display: inline; }
+#app[data-old] :is(.desk, .detail):not(.red, .done) { --c: var(--color-gray); --bg: var(--color-gray-bg); }
+#app[data-old] :is(.desk, .detail):not(.red, .done) .scene { filter: grayscale(1); }
+#app[data-old] :is(.desk, .detail):not(.red, .done) .mark { display: none; }
+#app[data-old] :is(.desk, .detail):not(.red, .done) .mark.was { display: inline; }
+
+/* The quiet corner of the Leads room, and the coffee corner beside that room. */
+.corner { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-3xs) var(--space-sm); font-size: var(--text-mini); --c: var(--color-gray); }
+.corner li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3xs); }
+.corner .dog { width: auto; height: var(--dog); }
+.coffee { flex: 0 1 var(--coffee); min-width: 0; padding: var(--space-3xs) var(--space-2xs); border: var(--partition) solid var(--color-wall); border-radius: var(--radius); background: var(--color-surface); font-size: var(--text-mini); }
+.coffee .sign { flex-wrap: wrap; justify-content: space-between; border-color: var(--color-wall); }
+.room.lead:has(+ .coffee) { flex: 1 1 calc(100% - var(--coffee) - var(--corridor)); }
+#app[data-old] :is(.crew, .corner, .coffee) { display: none; }
 
 /* The drawing has one height for every desk. */
 .scene { flex: none; height: var(--dog); aspect-ratio: 200 / 112; }
@@ -151,9 +161,11 @@ progress::-webkit-progress-value { background: var(--color-accent); }
 
 /* The card and its line. The script gives the card its place. No motion. */
 #cards { display: contents; }
-.card { inset: 0 auto auto 0; margin: 0; width: var(--card); max-width: 100%; max-height: 100%; overflow: auto; border: var(--rim) solid var(--color-ink); border-radius: var(--radius); padding: var(--space-2xs) var(--space-xs); background: var(--color-surface); color: var(--color-ink); }
-.card:popover-open { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-content: start; gap: var(--space-3xs) var(--space-2xs); }
-.card > p { grid-column: 1 / -1; }
+.card { inset: 0 auto auto 0; margin: 0; width: var(--card); max-width: 100%; max-height: 100%; overflow: auto; border: var(--rim) solid var(--color-ink); border-radius: var(--radius); padding: var(--hair) var(--space-xs); background: var(--color-surface); color: var(--color-ink); line-height: 1.2; }
+/* Wide and low, so that a full office still has a free place for it: the short facts stand side by side. */
+.card:popover-open { display: flex; flex-wrap: wrap; align-content: flex-start; gap: var(--hair) var(--space-xs); }
+.card > header { flex: 1 1 0; min-width: 0; }
+.card > [data-key="task"], .card > [data-key="words"] { flex: 1 0 100%; }
 .close { align-self: start; font: inherit; font-size: var(--text-mini); padding: var(--space-3xs) var(--space-2xs); color: var(--color-ink); background: var(--color-paper); border: var(--hair) solid var(--color-wood-dark); border-radius: var(--radius); cursor: pointer; }
 .close:focus-visible { outline: var(--ring) dashed var(--color-ink); }
 .card[data-sheet] { inset: auto 0 0 0; width: 100%; max-height: var(--peek); border-radius: var(--radius) var(--radius) 0 0; }
@@ -163,5 +175,5 @@ progress::-webkit-progress-value { background: var(--color-accent); }
 /* Narrow: one room per line. */
 @media (max-width: 60rem) {
   .rooms .shut { grid-column: 1; grid-row: auto; }
-  .open > .room { flex-basis: 100%; }
+  .open > .room, .open > .room.lead:has(+ .coffee), .coffee { flex-basis: 100%; }
 }

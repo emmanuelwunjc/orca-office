@@ -8,6 +8,9 @@ const RANK = ['red', 'yellow', 'gray', 'green'];
 const STATES = ['working', 'waiting', 'blocked', 'done'];
 const ITEM_STATES = ['needs_you', 'in_progress'];
 const LINE_BREAK = /[\r\n\u2028\u2029]/;
+const LAST_WORDS = 160; // characters
+const FINISHED = 60 * MINUTE; // the coffee corner
+const COFFEE_TITLES = 3;
 const NOT_A_REQUEST = /^\s*(<|────)/; // markup, or a relay header
 
 const time = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
@@ -52,12 +55,14 @@ function startWord(config, title) {
 function placeOf(config, worktree, agent) {
   const byBot = own(config.bots, worktree.bot);
   const title = text(agent.taskTitle);
-  if (worktree.botHome === true) return { department: byBot || 'Leads', title };
+  if (worktree.botHome === true) return { department: byBot || 'Leads', title, reason: byBot ? 'bot in the config' : 'bot home chat' };
   const start = startWord(config, title);
-  if (start) return start;
+  if (start) return { ...start, reason: 'word in the start text' };
   const lower = (title ?? '').toLowerCase();
   const word = Object.keys(config.titleWords ?? {}).find((w) => lower.includes(w.toLowerCase()));
-  return { department: byBot || (word && config.titleWords[word]) || NOT_SURE, title };
+  const byWord = word && config.titleWords[word];
+  const reason = byBot ? 'bot in the config' : byWord ? 'word in the title' : 'no match';
+  return { department: byBot || byWord || NOT_SURE, title, reason };
 }
 
 function sentenceOf(department, title, agent, items) {
@@ -92,6 +97,19 @@ function homeWork(bot, agent, open, fresh, atWork) {
   return fresh.has(bot) ? work('none', 'No open work') : work('unknown', 'Work not known');
 }
 
+// The first line of the last message. It is outside text and can be private.
+function lastWords(message) {
+  const [first] = (text(message)?.trim() ?? '').split(LINE_BREAK);
+  return text([...first.trim()].slice(0, LAST_WORDS).join(''));
+}
+
+// The bot of a worker, and whether its parent is the home chat of that bot.
+function jobFrom(worktree, agent, homePanes) {
+  const bot = worktree.botHome === true ? null : text(worktree.bot);
+  if (!bot) return null;
+  return homePanes.get(text(agent.parentPaneKey)) === bot ? `${bot}, from its home chat` : bot;
+}
+
 function statusOf(agent, quietMs, now) {
   if (waits(agent)) return 'red';
   if (agent.state !== 'working' || time(agent.updatedAt) === null) return 'gray';
@@ -123,6 +141,18 @@ function departmentsOf(config, entries) {
       desks,
     };
   }).filter((d) => d.desks.length > 0);
+}
+
+// One entry for each session.
+const unique = (entries) => [...new Map(entries.map((e) => [e.desk.key ?? e, e])).values()];
+const newestFirst = (a, b) => (time(b.agent.stateStartedAt) ?? 0) - (time(a.agent.stateStartedAt) ?? 0);
+
+// The finished workers of the last hour. A closed terminal can leave the read, so the count can be low.
+function coffeeOf(workers, now) {
+  const done = unique(workers.filter((e) => e.agent.state === 'done' && time(e.agent.stateStartedAt) !== null
+    && e.agent.stateStartedAt <= now && now - e.agent.stateStartedAt <= FINISHED)).sort(newestFirst);
+  const titles = done.map((e) => e.desk.sentence).filter(Boolean).slice(0, COFFEE_TITLES);
+  return { count: done.length, titles, more: done.length - titles.length };
 }
 
 function projectRow(config, entry, content, now) {
@@ -175,8 +205,11 @@ export function buildModel(raw, rawConfig, nowMs) {
   const open = items.filter((i) => fresh.has(i.bot) && i.status === 'in_progress' && text(i.title));
   const atWork = new Set(worktrees.flatMap((w) => w.agents).filter((a) => a.state !== 'done').map((a) => a.orcaSessionId).filter(Boolean));
 
+  const homePanes = new Map(worktrees.filter((w) => w.botHome === true)
+    .flatMap((w) => w.agents.filter((a) => text(a.paneKey)).map((a) => [a.paneKey, w.bot])));
+
   const entries = worktrees.flatMap((worktree) => worktree.agents.map((agent) => {
-    const { department, title } = placeOf(config, worktree, agent);
+    const { department, title, reason } = placeOf(config, worktree, agent);
     let status = statusOf(agent, quietMs, nowMs);
     if (!agentsSource.ok && status !== 'red') status = 'gray';
     const work = worktree.botHome === true
@@ -191,8 +224,14 @@ export function buildModel(raw, rawConfig, nowMs) {
       quietMinutes: minutesSince(agent.updatedAt, nowMs),
       from: work.from,
       more: work.more,
+      reason,
+      jobFrom: jobFrom(worktree, agent, homePanes),
+      tool: text(agent.toolName),
+      words: lastWords(agent.lastAssistantMessage),
+      agents: null, // only on the desk of a lead
+      openItems: null,
     };
-    return { agent, department, desk };
+    return { agent, department, desk, bot: worktree.bot, home: worktree.botHome === true };
   }));
 
   const needsYou = items.filter((i) => i.status === 'needs_you' && !snoozed(i, nowMs));
@@ -223,6 +262,35 @@ export function buildModel(raw, rawConfig, nowMs) {
   const readTimes = reads.map((s) => s.lastGoodAt).filter((at) => at !== null);
   const departmentsComplete = !error && agentsSource.ok && !psCut && hosts.length === 0;
 
+  // Counts and corners need the full list of agents and of bots.
+  const counted = departmentsComplete && botsSource.ok && !botsCut;
+  // The number of items of a bot, or null when its item list is not read, not complete or old.
+  const openItems = (bot) => {
+    const row = text(bot) && itemRows.find((s) => s.name === `items:${bot}`);
+    return row?.ok && row.note === null ? list(own(raw.items, bot)?.data).length : null;
+  };
+  const homes = entries.filter((e) => e.home);
+  const workers = entries.filter((e) => !e.home);
+  const crew = (bot) => unique(workers.filter((e) => e.bot === bot && e.agent.state !== 'done')).length;
+  for (const e of homes.filter((h) => h.department === 'Leads')) {
+    e.desk.agents = counted && text(e.bot) ? crew(e.bot) : null;
+    e.desk.openItems = openItems(e.bot);
+  }
+
+  // A lead with nothing to do. Each doubt keeps its desk.
+  const done = (e) => e.agent.state === 'done';
+  const quiet = counted ? list(raw.bots.data?.bots).map((b) => b.name).filter((bot) => (own(config.bots, bot) ?? 'Leads') === 'Leads'
+    && openItems(bot) !== null && !needsYou.some((i) => i.bot === bot)
+    && entries.every((e) => e.bot !== bot || done(e))) : [];
+
+  // A done home chat has one desk for its bot: the newest, when no home chat of the bot is at work.
+  const atHome = new Set(homes.filter((e) => !done(e)).map((e) => e.bot));
+  const homeDesks = new Map();
+  for (const e of [...homes].filter((h) => done(h) && !atHome.has(h.bot) && !quiet.includes(h.bot)).sort(newestFirst)) {
+    if (!homeDesks.has(e.bot)) homeDesks.set(e.bot, { ...e.desk, status: 'done', department: e.department });
+  }
+  const coffee = counted ? coffeeOf(workers, nowMs) : null;
+
   return {
     error,
     readAt: readTimes.length ? Math.min(...readTimes) : null,
@@ -233,6 +301,10 @@ export function buildModel(raw, rawConfig, nowMs) {
     waiting,
     projects,
     departments: departmentsOf(config, entries),
+    // Only the web page reads the next three. The panel does not change.
+    homeDesks: [...homeDesks.values()],
+    corner: counted ? quiet.map((bot) => ({ name: mapped(config, bot), chat: homes.some((e) => e.bot === bot) })) : null,
+    coffee,
     // Every configured department, also with no agent.
     rooms: [...new Set(config.departments ?? [])].filter((name) => name !== NOT_SURE),
     sources: [agentsSource, botsSource, ...itemRows, ...hosts, ...progressRows],

@@ -1,12 +1,12 @@
 // The office page. Pure: a model gives escaped HTML. The shell stays; the fragment holds the data parts.
 import { readFileSync } from 'node:fs';
 import { INTERVALS } from '../collect.js';
-import { dogCss } from './dog.mjs';
+import { dog, dogCss } from './dog.mjs';
 import { scene } from './scene.mjs';
-import { furniture, job, plant, windowPane, HUES, LEADS, NOT_SURE } from './rooms.mjs';
+import { coffeeCorner, furniture, job, plant, quietCorner, windowPane, HUES, LEADS, NOT_SURE } from './rooms.mjs';
 
-const STATE = { red: ['■', 'Waits'], yellow: ['▲', 'Quiet'], gray: ['○', 'Not known'], green: ['●', 'Works'] };
-const ORDER = Object.keys(STATE); // waiting first, then quiet, not known, at work
+const STATE = { red: ['■', 'Waits'], yellow: ['▲', 'Quiet'], gray: ['○', 'Not known'], green: ['●', 'Works'], done: ['✓', 'Done'] };
+const ORDER = Object.keys(STATE); // waiting first, then quiet, not known, at work, done
 const FULL = 40; // a title up to this length always shows in full
 const ROOMY = 20; // with this many agents or fewer, each open room has a larger piece of furniture
 
@@ -17,8 +17,9 @@ const clock = (ms) => new Date(ms).toTimeString().slice(0, 5); // local HH:MM
 const duration = (min) => (min < 60 ? `${min} min` : min < 1440 ? `${Math.floor(min / 60)} h ${min % 60} min` : `${Math.floor(min / 1440)} d`);
 const project = (name) => bdi(name ?? 'Project not known');
 const mark = (status, extra = '') => `<span class="mark${extra}"><span aria-hidden="true">${STATE[status][0]}</span> ${STATE[status][1]}</span>`;
-// The second mark shows only when the page is old (style.css).
-const marks = (status) => mark(status) + mark('gray', ' was');
+// The second mark shows only when the page is old (style.css). A finished chat stays finished.
+const marks = (status) => mark(status) + (status === 'done' ? '' : mark('gray', ' was'));
+const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
 // A ticket code at the start of a title moves to the small line.
 export function splitTitle(title, prefixes = []) {
@@ -42,12 +43,12 @@ function cell(desk) {
   const title = [...desk.task].length > FULL ? 'task long' : 'task';
   return `<li class="cell" data-key="cell:${esc(desk.key)}"><button type="button" class="desk ${desk.status}" data-key="${esc(desk.key)}" aria-pressed="false">`
     + `${marks(desk.status)}${sr(bdi(desk.department))}${scene(desk.status)}<span class="sr">, </span><span class="${title}">${bdi(desk.task)}</span>`
-    + (lead ? `<span class="name"><span class="sr">, </span>${small(about)}</span>` : sr(small(about)))
+    + (lead ? `<span class="name"><span class="sr">, </span>${small(about)}${desk.agents === null ? '' : `<span class="crew">, ${plural(desk.agents, 'agent')}</span>`}</span>` : sr(small(about)))
     + '</button></li>';
 }
 
 // An empty room says "Closed", or "Not known" when the read is not complete. The Leads room is never closed.
-function room({ name, hue, desks, complete, roomy }) {
+function room({ name, hue, desks, complete, roomy, corner = '' }) {
   const lead = name === LEADS;
   const closed = !lead && desks.length === 0;
   const unknown = !complete && desks.length === 0;
@@ -58,15 +59,24 @@ function room({ name, hue, desks, complete, roomy }) {
     + `<header class="sign" data-key="sign"><h3>${bdi(name)}</h3><p>${word ?? job(name)}</p>${closed ? '' : plant}</header>`
     + (closed ? `<div class="faded" data-key="faded">${furniture(name)}</div>`
       : `<ul class="desks" data-key="desks">${desks.map(cell).join('')}</ul>`)
-    + (lead ? `<div class="table" data-key="table">${furniture(name)}</div>` : '')
+    + (lead ? `${corner}<div class="table" data-key="table">${furniture(name)}</div>` : '')
     + (roomy && !lead && !closed ? `<div class="piece" data-key="piece">${furniture(name)}</div>` : '')
     + '</section>';
 }
 
+// A lead with nothing to do: a sleeping dog and its name. With no home chat its state is not known.
+const quietBot = ({ name, chat }) => `<li data-key="quiet:${esc(name)}">${dog('yellow')}<span>${bdi(name)}</span>`
+  + `${chat ? '' : ` ${mark('gray')}`}</li>`;
+
+const coffee = ({ count, titles, more }) => coffeeCorner(count, [
+  ...titles.map(bdi),
+  ...(more ? [`and ${more} more`] : []),
+]);
+
 // The Leads room, then the open rooms in lines, then the empty rooms in a side column.
 function office(model, desks) {
   const complete = model.departmentsComplete;
-  const listed = [...new Set([...model.rooms, ...model.departments.map((d) => d.name)])].filter((name) => name !== NOT_SURE);
+  const listed = [...new Set([...model.rooms, ...model.departments.map((d) => d.name), ...model.homeDesks.map((d) => d.department)])].filter((name) => name !== NOT_SURE);
   const names = [...new Set([LEADS, ...listed, ...(desks.some((d) => d.department === NOT_SURE) ? [NOT_SURE] : [])])];
   const draw = (name) => room({
     name,
@@ -74,7 +84,8 @@ function office(model, desks) {
     desks: desks.filter((d) => d.department === name),
     complete,
     roomy: desks.length <= ROOMY,
-  });
+    corner: name === LEADS && model.corner?.length ? quietCorner(model.corner.map(quietBot)) : '',
+  }) + (name === LEADS && model.coffee?.count ? coffee(model.coffee) : '');
   const occupied = (name) => name === LEADS || desks.some((d) => d.department === name);
   const shut = names.filter((name) => !occupied(name));
   return `<div class="open" data-key="open">${names.filter(occupied).map(draw).join('')}</div>`
@@ -83,7 +94,7 @@ function office(model, desks) {
 
 // Desks per state. Not shown when the read is not complete.
 function tally(desks) {
-  const counts = ORDER.map((status) => {
+  const counts = ORDER.filter((status) => status !== 'done').map((status) => {
     const count = desks.filter((d) => d.status === status).length;
     const cls = count ? status : 'none';
     return `<span class="mark ${cls}"><span aria-hidden="true">${STATE[status][0]}</span> ${count} ${STATE[status][1]}</span>`;
@@ -94,15 +105,23 @@ function tally(desks) {
 // The card of a desk. Each part has its own key, so an update changes only the part that is new.
 function detail(desk) {
   const fact = (key, text) => (text ? `<p class="meta" data-key="${key}">${text}</p>` : '');
+  const done = desk.status === 'done';
+  const lead = desk.department === LEADS;
+  const known = (value) => value !== null;
   return `<div class="card detail ${desk.status}" popover="manual" role="dialog" aria-label="Desk details: ${esc(desk.task)}, ${esc(desk.project ?? 'Project not known')}" data-key="${esc(desk.key)}">`
     + `<header data-key="head"><h2>${project(desk.project)} ${marks(desk.status)}</h2></header>`
     + '<button type="button" class="close" data-key="close">Close</button>'
     + `<p data-key="task">${bdi(desk.sentence ?? desk.task)}</p>`
-    + fact('department', bdi(desk.department))
-    + fact('work', desk.minutes === null ? 'In work: not known' : `In work ${duration(desk.minutes)}`)
-    + fact('quiet', desk.status === 'yellow' && desk.quietMinutes !== null && `No report for ${duration(desk.quietMinutes)}`)
+    + fact('department', `${bdi(desk.department)}, ${desk.reason}`)
+    + fact('job', desk.jobFrom && `Job from ${bdi(desk.jobFrom)}`)
+    + fact('agents', known(desk.agents) && `Agents now: ${desk.agents}`)
+    + fact('items', known(desk.openItems) && `Open items: ${desk.openItems}`)
+    + fact('work', done ? 'Finished' : desk.minutes === null ? 'In work: not known' : `In work ${duration(desk.minutes)}`)
     + fact('from', desk.from === 'request' && 'Last request')
-    + fact('more', desk.more > 0 && `${desk.more} more in progress`)
+    + fact('more', !lead && desk.more > 0 && `${desk.more} more in progress`)
+    + fact('tool', desk.tool && `Last step: ${bdi(desk.tool)}`)
+    + fact('report', known(desk.quietMinutes) && `Last report: ${duration(desk.quietMinutes)} ago`)
+    + fact('words', desk.words && `Last words: ${bdi(desk.words)}`)
     + '</div>';
 }
 
@@ -139,8 +158,7 @@ function problems(sources) {
 
 function desksOf(model) {
   const seen = new Set();
-  return model.departments
-    .flatMap((d) => d.desks.map((desk) => ({ ...desk, department: d.name })))
+  return [...model.departments.flatMap((d) => d.desks.map((desk) => ({ ...desk, department: d.name }))), ...model.homeDesks]
     .sort((a, b) => ORDER.indexOf(a.status) - ORDER.indexOf(b.status))
     .map((desk, at) => ({
       ...desk,
@@ -155,7 +173,7 @@ export function fragment(model) {
   const agentsAt = sources.find((s) => s.name === 'agents')?.lastGoodAt ?? null;
   const known = agentsAt !== null; // with no agent data there is no room, and never a count of zero
   const desks = known ? desksOf(model) : [];
-  const count = !known ? 'No data yet.' : departmentsComplete ? `${desks.length} ${desks.length === 1 ? 'agent' : 'agents'}.` : '';
+  const count = !known ? 'No data yet.' : departmentsComplete ? `${plural(desks.filter((d) => d.status !== 'done').length, 'agent')}.` : '';
   const head = [...problems(sources), readAt === null ? 'Not read' : `Data from ${clock(readAt)}`].join('. ');
   return [
     `<div data-from="head" data-at="${agentsAt ?? ''}">`,

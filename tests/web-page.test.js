@@ -173,7 +173,9 @@ test('the desk shows department, state mark and word, project; the details show 
   assert.match(text, /Last request/);
   assert.doesNotMatch(plain(html(many(1))), /Last request/);
   const lead = raw({ worktrees: [worktree([agent()], { bot: 'Keeper', botHome: true })], items: [1, 2].map((n) => item({ uid: `u${n}`, status: 'in_progress', title: `Task ${n}`, chat: { id: 'session-1' }, updatedAt: n })) });
-  assert.match(plain(html(lead)), /Task 2 .*1 more in progress.*Keeper/);
+  assert.match(plain(html(lead)), /Task 2 .*Open items: 2 .*Keeper/);
+  const other = raw({ worktrees: [worktree([agent()], { bot: 'Checker', botHome: true })], bots: ['Checker'], items: [1, 2].map((n) => item({ uid: `u${n}`, status: 'in_progress', title: `Task ${n}`, chat: { id: 'session-1' }, updatedAt: n })) });
+  assert.match(plain(html(other)), /Task 2 .*1 more in progress/);
 });
 
 test('a worker with no title has plain words', () => {
@@ -339,4 +341,61 @@ test('each card has its own name, from its task and project', () => {
   const text = html(office([agent({ orcaSessionId: 'a', taskTitle: 'Draw the map' }), agent({ orcaSessionId: 'b', taskTitle: 'Test "it"' })]));
   assert.deepEqual([...text.matchAll(/role="dialog" aria-label="([^"]*)"/g)].map((m) => m[1]),
     ['Desk details: Draw the map, Lighthouse', 'Desk details: Test &quot;it&quot;, Lighthouse']);
+});
+
+const home = (over, bot = 'Keeper') => worktree([agent({ orcaSessionId: `home-${bot}`, paneKey: `pane-${bot}`, ...over })], { repo: 'home', bot, botHome: true });
+const card = (text, key) => plain(text.split('data-from="details">')[1].split('<div data-from="rooms">')[0].split(/(?=<div class="card )/).find((part) => part.includes(`data-key="${key}"`)));
+
+test('card rows of a lead and of a worker', () => {
+  const work = worktree([agent({ orcaSessionId: 'w', parentPaneKey: 'pane-Keeper', taskTitle: '[Build] Add it' })], { bot: 'Keeper' });
+  const text = html(raw({ worktrees: [home(), work], items: [item(), item({ uid: 'b', status: 'in_progress', chat: { id: 'home-Keeper' } }), item({ uid: 'c', status: 'in_progress', chat: { id: 'home-Keeper' } })] }));
+  const lead = card(text, 'home-Keeper');
+  assert.match(lead, /Leads, bot home chat .*Agents now: 1 .*Open items: 3 .*Last step: Edit .*Last report: 2 min ago .*Last words: The map has a new layer\./);
+  assert.doesNotMatch(lead, /more in progress|Job from/);
+  assert.match(card(text, 'w'), /Build, word in the start text .*Job from Keeper, from its home chat .*Last step: Edit/);
+  assert.doesNotMatch(card(text, 'w'), /Agents now|Open items/);
+  assert.match(plain(text.match(/<button [^>]*data-key="home-Keeper".*?<\/button>/s)[0]).trim(), /Keeper .*1 agent$/);
+});
+
+test('a missing tool, message, report time or bot gives no row', () => {
+  const text = html(office([agent({ orcaSessionId: 'a', toolName: null, lastAssistantMessage: undefined, updatedAt: undefined })]));
+  assert.doesNotMatch(card(text, 'a'), /Last step|Last report|Last words|Job from/);
+});
+
+test('last words are escaped', () => {
+  const text = html(office([agent({ lastAssistantMessage: '<img src=x>', toolName: '<i>' })]));
+  assert.doesNotMatch(text, /<img|<i>/);
+  assert.ok(text.includes('<bdi>&lt;img src=x&gt;</bdi>'));
+});
+
+test('a done home desk: "Done" and "Finished", never "Not known" or "In work"', () => {
+  const text = html(raw({ worktrees: [home({ state: 'done', updatedAt: undefined, stateStartedAt: undefined })], items: [item()] }));
+  assert.deepEqual(keys(text), ['home-Keeper']);
+  assert.match(card(text, 'home-Keeper'), /Done .*Finished/);
+  assert.doesNotMatch(card(text, 'home-Keeper'), /Not known|not known|In work/);
+  assert.match(plain(text), /0 agents\./);
+  assert.match(page.css, /#app\[data-old\] :is\(\.desk, \.detail\):not\(\.red, \.done\) \.mark/);
+});
+
+test('quiet corner: in the open Leads room, "Not known" only with no home chat', () => {
+  const text = html(raw({ worktrees: [home({ state: 'done' })], bots: ['Keeper', 'Baker'] }));
+  assert.deepEqual(roomsOf(text)[0], ['Leads', 'lead']);
+  assert.doesNotMatch(text.match(/data-key="room:Leads[^>]*>/)[0] + roomText(text, 'Leads'), /Closed/);
+  const items = [...text.matchAll(/<li data-key="quiet:(\w+)">(.*?)<\/li>/gs)].map((m) => [m[1], plain(m[2]).trim()]);
+  assert.deepEqual(items.map(([bot, words]) => [bot, /Not known/.test(words)]), [['Keeper', false], ['Baker', true]]);
+  assert.match(text, /class="dog"/);
+  assert.equal(keys(text).length, 0);
+});
+
+test('coffee corner next to the Leads room, only with a finished worker', () => {
+  const done = Array.from({ length: 5 }, (_, i) => agent({ orcaSessionId: `d${i}`, state: 'done', stateStartedAt: NOW - (i + 1) * MIN, taskTitle: `[QA] Task ${i}` }));
+  const text = html(office(done));
+  const coffee = plain(text.match(/<section class="coffee".*?<\/section>/s)[0]);
+  assert.match(coffee, /Coffee corner .*5 done in the last hour .*Task 0 .*Task 1 .*Task 2 .*and 2 more/);
+  assert.doesNotMatch(coffee, /Task 3|\[QA\]/);
+  assert.doesNotMatch(html(office(builders(1))), /class="coffee"/);
+});
+
+test('an old page hides the lead count, the quiet corner and the coffee corner', () => {
+  assert.match(page.css, /#app\[data-old\] :is\(\.crew, \.corner, \.coffee\) \{ display: none; \}/);
 });

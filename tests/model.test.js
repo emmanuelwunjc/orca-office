@@ -241,11 +241,11 @@ test('the model has the expected data shape, key for key', () => {
     progress: { Lighthouse: JSON.stringify({ done: 1, total: 2, updatedAt: new Date(NOW).toISOString() }) },
   }));
   const keys = (o) => Object.keys(o).join();
-  assert.equal(keys(model), 'error,readAt,waitingComplete,departmentsComplete,ticketPrefixes,waiting,projects,departments,rooms,sources');
+  assert.equal(keys(model), 'error,readAt,waitingComplete,departmentsComplete,ticketPrefixes,waiting,projects,departments,homeDesks,corner,coffee,rooms,sources');
   assert.equal(keys(model.waiting[0]), 'key,project,text,since,from,by');
   assert.equal(keys(model.projects[0]), 'name,known,state,done,total,unit,goal,updatedAt,old');
   assert.equal(keys(model.departments[0]), 'name,working,status,desks');
-  assert.equal(keys(model.departments[0].desks[0]), 'key,project,sentence,status,minutes,quietMinutes,from,more');
+  assert.equal(keys(model.departments[0].desks[0]), 'key,project,sentence,status,minutes,quietMinutes,from,more,reason,jobFrom,tool,words,agents,openItems');
   assert.equal(keys(model.sources[0]), 'name,ok,lastGoodAt,note');
   assert.deepEqual(model.sources.map((s) => s.name), ['agents', 'bots', 'items:Keeper', 'progress:Lighthouse', 'progress:Year Book']);
   assert.equal(model.error, null);
@@ -274,4 +274,114 @@ test('a project shows the name in its progress file, else the name in the config
   const model = build(input);
   assert.deepEqual(model.projects.map((p) => p.name), ['Kites', 'Year Book']);
   assert.ok(model.sources.some((s) => s.name === 'progress:Year Book'));
+});
+
+const home = (over, bot = 'Keeper') => worktree([agent({ orcaSessionId: `home-${bot}`, paneKey: `pane-${bot}`, ...over })], { repo: 'home', bot, botHome: true });
+const crew = (states, bot = 'Keeper') => worktree(states.map((state, i) => agent({ orcaSessionId: `${bot}-${i}`, state })), { bot });
+const floor = (worktrees, over = {}) => build(raw({ worktrees, ...over }));
+const quiet = (model) => model.corner?.map((c) => c.name);
+const homeDesk = (model) => model.homeDesks.map((d) => d.key);
+
+test('corner: a bot with a done home chat and done workers has no desk', () => {
+  const model = floor([home({ state: 'done' }), crew(['done'])]);
+  assert.deepEqual(model.corner, [{ name: 'Keeper', chat: true }]);
+  assert.deepEqual([desks(model), model.homeDesks], [[], []]);
+  assert.deepEqual(floor([]).corner, [{ name: 'Keeper', chat: false }], 'no home chat');
+});
+
+test('corner: a lead that works or waits with no worker keeps its desk', () => {
+  for (const state of ['working', 'waiting']) {
+    const model = floor([home({ state })]);
+    assert.deepEqual([quiet(model), desks(model).map((d) => d.key)], [[], ['home-Keeper']], state);
+  }
+});
+
+test('corner: an open "needs you" item keeps the desk of a done chat', () => {
+  const model = floor([home({ state: 'done' })], { items: [item()] });
+  assert.deepEqual([quiet(model), homeDesk(model)], [[], ['home-Keeper']]);
+  assert.equal(model.homeDesks[0].status, 'done');
+  assert.equal(model.homeDesks[0].department, 'Leads');
+  assert.deepEqual(model.departments, [], 'the panel does not get a done home chat');
+});
+
+test('corner: a worker that works or waits keeps the desk of the lead', () => {
+  for (const state of ['working', 'waiting', 'blocked', 'paused']) {
+    const model = floor([home({ state: 'done' }), crew(['done', state])]);
+    assert.deepEqual([quiet(model), homeDesk(model)], [[], ['home-Keeper']], state);
+  }
+});
+
+test('corner: a home chat in an unknown state is not in it', () => {
+  assert.deepEqual(quiet(floor([home({ state: 'paused' })])), []);
+});
+
+test('corner: an item list that is not read, not complete or old', () => {
+  const changes = [(s) => { Object.assign(s, { lastGoodAt: null, data: null }); }, (s) => { s.data = [item({ status: 'asking' })]; }, (s) => { s.failed = true; }];
+  for (const change of changes) {
+    const input = raw({ worktrees: [home({ state: 'done' })] });
+    change(input.items.Keeper);
+    const model = build(input);
+    assert.deepEqual([quiet(model), homeDesk(model)], [[], ['home-Keeper']]);
+  }
+});
+
+test('corner: a bot with a department in the config is not a lead', () => {
+  const model = floor([home({ state: 'done' }, 'Checker')], { bots: ['Checker'] });
+  assert.deepEqual([quiet(model), model.homeDesks.map((d) => d.department)], [[], ['Review']]);
+});
+
+test('one done desk for each bot, the newest, and none when a home chat is not done', () => {
+  const chats = (states) => worktree(states.map((state, i) => agent({ orcaSessionId: `h${i}`, state, stateStartedAt: NOW - (9 - i) * MIN })), { bot: 'Keeper', botHome: true });
+  assert.deepEqual(homeDesk(floor([chats(['done', 'done', 'done'])], { items: [item()] })), ['h2']);
+  assert.deepEqual(homeDesk(floor([chats(['done', 'working'])])), []);
+});
+
+test('a partial read or a failed bot list: no lead count, no corner, no coffee; a done home chat has a desk', () => {
+  const inputs = [raw({ worktrees: [home(), home({ state: 'done' }, 'Baker')], bots: ['Keeper', 'Baker'], ps: { truncated: true } }),
+    raw({ worktrees: [home(), home({ state: 'done' }, 'Baker')], bots: ['Keeper', 'Baker'] })];
+  inputs[1].bots.failed = true;
+  for (const input of inputs) {
+    const model = build(input);
+    assert.deepEqual([model.corner, model.coffee, desks(model)[0].agents, homeDesk(model)], [null, null, null, ['home-Baker']]);
+  }
+});
+
+test('lead count: the workers of its bot that are not done; open items of its bot', () => {
+  const model = floor([home(), crew(['working', 'waiting', 'done']), crew(['working'], 'Baker')], { items: [item(), item({ uid: 'b', status: 'in_progress' })] });
+  const lead = desks(model).find((d) => d.key === 'home-Keeper');
+  assert.deepEqual([lead.agents, lead.openItems], [2, 2]);
+  const worker = desks(model).find((d) => d.key === 'Keeper-0');
+  assert.deepEqual([worker.agents, worker.openItems], [null, null]);
+  const input = raw({ worktrees: [home()] });
+  input.items.Keeper.failed = true;
+  assert.equal(desks(build(input))[0].openItems, null);
+});
+
+test('coffee corner: one hour, 3 titles without the department word, "and N more"', () => {
+  const done = (id, min, taskTitle) => agent({ orcaSessionId: id, state: 'done', stateStartedAt: NOW - min * MIN, taskTitle });
+  const list = [done('a', 60, '[QA] Test the export'), done('b', 61, 'Too old'), done('c', 1, '[Build] Draw the map'),
+    done('d', 5, 'Sort the list'), done('e', 9, 'Fix the date'), agent({ orcaSessionId: 'f', state: 'done', stateStartedAt: undefined })];
+  const model = floor([worktree(list), home({ state: 'done' })]);
+  assert.deepEqual(model.coffee, { count: 4, titles: ['Draw the map', 'Sort the list', 'Fix the date'], more: 1 });
+});
+
+test('card facts: the reason for the department', () => {
+  assert.equal(desk({ taskTitle: '[QA] Test it' }).reason, 'word in the start text');
+  assert.equal(desk({}, { bot: 'Checker' }).reason, 'bot in the config');
+  assert.equal(desk({ taskTitle: 'Security pass' }).reason, 'word in the title');
+  assert.equal(desk({}, { bot: 'Keeper', botHome: true }).reason, 'bot home chat');
+  assert.equal(desk({}, { bot: 'Checker', botHome: true }).reason, 'bot in the config');
+  assert.equal(desk().reason, 'no match');
+});
+
+test('card facts: job from, tool and last words', () => {
+  const worker = (over) => desks(floor([home(), worktree([agent({ orcaSessionId: 'w', ...over })], { bot: 'Keeper' })])).find((d) => d.key === 'w');
+  assert.equal(worker({ parentPaneKey: 'pane-Keeper' }).jobFrom, 'Keeper, from its home chat');
+  assert.equal(worker({ parentPaneKey: 'other' }).jobFrom, 'Keeper');
+  assert.equal(desk().jobFrom, null, 'no bot');
+  assert.equal(desk({}, { bot: 'Keeper', botHome: true }).jobFrom, null);
+  assert.deepEqual([desk().tool, desk().words], ['Edit', 'The map has a new layer.']);
+  assert.equal(desk({ lastAssistantMessage: `\n  ${'\u{1F415}'.repeat(200)}` }).words, '\u{1F415}'.repeat(160));
+  const bare = desk({ toolName: undefined, lastAssistantMessage: null, updatedAt: undefined });
+  assert.deepEqual([bare.tool, bare.words, bare.quietMinutes], [null, null, null]);
 });
