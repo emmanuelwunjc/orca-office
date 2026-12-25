@@ -91,16 +91,27 @@ function homeWork(bot, agent, open, fresh, atWork) {
   // A home chat that was replaced leaves its items on the older chat.
   const loose = open.filter((i) => i.bot === bot && !atWork.has(i.chat?.id));
   if (loose.length) return work('bot-item', newest(loose), loose.length - 1);
-  if (text(agent.taskTitle)) return work('title', agent.taskTitle);
-  const request = requestOf(agent);
-  if (request) return work('request', request);
+  // A finished chat shows only the title of an item: its title and its last request can be a chat message.
+  if (agent.state !== 'done') {
+    if (text(agent.taskTitle)) return work('title', agent.taskTitle);
+    const request = requestOf(agent);
+    if (request) return work('request', request);
+  }
   return fresh.has(bot) ? work('none', 'No open work') : work('unknown', 'Work not known');
 }
 
+// A code span, or a pair of ** or __ around words. A name such as a_b, 2*3 or __init__.py has no such pair.
+const MARKS = /`([^`]*)`|(?<![\w*])(\*\*|__)(?=\S)(.+?)(?<=\S)\2(?![\w*]|\.\w)/g;
+// A line with no Markdown marks: a heading mark at its start, pairs around words, and backticks.
+const noMarks = (line) => line.replace(/^#{1,6}\s+/, '')
+  .replace(MARKS, (all, code, mark, words) => code ?? words).replace(/`/g, '');
+
 // The first line of a text of an agent, at most 160 characters. It is outside text and can be private.
-function firstLine(value) {
+// `clean` runs before the cut, so the cut never leaves one half of a pair. It reads at most 10 times the cut,
+// so a very long line costs little.
+function firstLine(value, clean = (line) => line) {
   const [first] = (text(value)?.trim() ?? '').split(LINE_BREAK);
-  return text([...first.trim()].slice(0, CARD_TEXT).join(''));
+  return text([...clean(first.trim().slice(0, 10 * CARD_TEXT)).trim()].slice(0, CARD_TEXT).join(''));
 }
 
 // The bot of a worker, and whether its parent is the home chat of that bot.
@@ -227,7 +238,7 @@ export function buildModel(raw, rawConfig, nowMs) {
       reason,
       jobFrom: jobFrom(worktree, agent, homePanes),
       tool: firstLine(agent.toolName),
-      words: firstLine(agent.lastAssistantMessage),
+      words: firstLine(agent.lastAssistantMessage, noMarks),
       agents: null, // only on the desk of a lead
       openItems: null,
     };

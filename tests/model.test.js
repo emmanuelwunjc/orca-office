@@ -388,3 +388,14 @@ test('card facts: job from, tool and last words', () => {
   assert.deepEqual([bare.tool, bare.words, bare.quietMinutes], [null, null, null]);
   assert.equal(desk({ toolName: `${'x'.repeat(200)}\nmore` }).tool, 'x'.repeat(160), 'one line, with the same limit');
 });
+
+test('card facts: last words lose paired marks, and names and numbers keep theirs', () => {
+  const words = (message) => desk({ lastAssistantMessage: message }).words;
+  assert.equal(words('## The **map** has a `new` layer'), 'The map has a new layer');
+  assert.equal(words('__done__. Next: **the legend**.'), 'done. Next: the legend.');
+  for (const same of ['a_b', 'snake_case_name', '2*3', '#12', '__init__.py', '2 * 3 * 4', 'a ** b']) assert.equal(words(same), same);
+  assert.equal(words('Read `__init__` and `a**b**c`'), 'Read __init__ and a**b**c', 'code keeps its text');
+  assert.equal(words(`${'x'.repeat(155)} **bold words** end`), `${'x'.repeat(155)} bold`, 'removal runs before the cut');
+  assert.equal(words(' **a'.repeat(100000)), '**a '.repeat(40), 'a very long line with open marks costs little');
+  assert.equal(desk({ toolName: '**Edit** `x`' }).tool, '**Edit** `x`', 'the last step keeps its text');
+});

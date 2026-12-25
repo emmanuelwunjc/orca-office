@@ -89,3 +89,26 @@ test('the sidebar marks a last request', () => {
   assert.match(render(model).html, /Print the list\.<\/p><p class="meta">In work 41 min\. Last request\.<\/p>/);
   assert.doesNotMatch(render(run().model).html, /Last request/);
 });
+
+// A finished home chat keeps its desk while a worker of its bot is at work.
+function chatDone({ items = [], me = {}, source = {} } = {}) {
+  const worker = worktree([agent({ orcaSessionId: 'w', paneKey: 'pane-w' })], { bot: 'Keeper' });
+  const input = raw({ worktrees: [worktree([agent({ state: 'done', ...me })], HOME), worker], items });
+  Object.assign(input.items.Keeper, source);
+  const [desk] = buildModel(input, input.config, NOW).homeDesks;
+  return [desk.status, desk.from, desk.sentence, desk.more];
+}
+
+test('a "Chat done" desk never shows a task title or a last request as its title', () => {
+  const chats = [{}, { taskTitle: '', ...request('Print the list.') }, { taskTitle: 'Print it', ...request('Print the list.') }];
+  for (const me of chats) {
+    assert.deepEqual(chatDone({ me }), ['done', 'none', 'No open work', 0], JSON.stringify(me));
+    assert.deepEqual(chatDone({ me, source: { failed: true } }), ['done', 'unknown', 'Work not known', 0], JSON.stringify(me));
+  }
+});
+
+test('a "Chat done" desk shows the title of an item in progress of its bot', () => {
+  assert.deepEqual(chatDone({ items: [work('Mine', ME), work('Mine too', ME, 0)] }), ['done', 'item', 'Mine', 1]);
+  assert.deepEqual(chatDone({ items: [work('Loose', 'gone')] }), ['done', 'bot-item', 'Loose', 0]);
+  assert.deepEqual(chatDone({ items: [work('Stale', ME)], source: { failed: true } }), ['done', 'unknown', 'Work not known', 0]);
+});

@@ -368,6 +368,12 @@ test('last words are escaped', () => {
   assert.ok(text.includes('<bdi>&lt;img src=x&gt;</bdi>'));
 });
 
+test('last words: no Markdown marks, and the text is escaped after removal', () => {
+  const text = html(office([agent({ orcaSessionId: 'a', lastAssistantMessage: '## **<img src=x>** `<i>`' })]));
+  assert.doesNotMatch(text, /<img|<i>/);
+  assert.match(card(text, 'a'), /Last words: &lt;img src=x&gt; &lt;i&gt;/);
+});
+
 test('a done home desk: "Chat done" and "Chat finished", never "Not known" or "In work"', () => {
   const text = html(raw({ worktrees: [home({ state: 'done', updatedAt: undefined, stateStartedAt: undefined })], items: [item()] }));
   assert.deepEqual(keys(text), ['home-Keeper']);
