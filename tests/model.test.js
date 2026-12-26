@@ -245,7 +245,7 @@ test('the model has the expected data shape, key for key', () => {
   assert.equal(keys(model.waiting[0]), 'key,project,text,since,from,by');
   assert.equal(keys(model.projects[0]), 'name,known,state,done,total,unit,goal,updatedAt,old');
   assert.equal(keys(model.departments[0]), 'name,working,status,desks');
-  assert.equal(keys(model.departments[0].desks[0]), 'key,project,sentence,status,minutes,quietMinutes,from,more,reason,jobFrom,tool,words,agents,openItems');
+  assert.equal(keys(model.departments[0].desks[0]), 'key,project,sentence,status,minutes,quietMinutes,from,more,reason,jobFrom,tool,words,agents,openItems,host');
   assert.equal(keys(model.sources[0]), 'name,ok,lastGoodAt,note');
   assert.deepEqual(model.sources.map((s) => s.name), ['agents', 'bots', 'items:Keeper', 'progress:Lighthouse', 'progress:Year Book']);
   assert.equal(model.error, null);
@@ -284,9 +284,9 @@ const homeDesk = (model) => model.homeDesks.map((d) => d.key);
 
 test('corner: a bot with a done home chat and done workers has no desk', () => {
   const model = floor([home({ state: 'done' }), crew(['done'])]);
-  assert.deepEqual(model.corner, [{ name: 'Keeper', chat: true, desks: ['home-Keeper'] }]);
+  assert.deepEqual(model.corner, [{ name: 'Keeper', host: null, chat: true, desks: ['home-Keeper'] }]);
   assert.deepEqual([desks(model), model.homeDesks], [[], []]);
-  assert.deepEqual(floor([]).corner, [{ name: 'Keeper', chat: false, desks: [] }], 'no home chat');
+  assert.deepEqual(floor([]).corner, [{ name: 'Keeper', host: null, chat: false, desks: [] }], 'no home chat');
 });
 
 test('corner: a lead that works or waits with no worker keeps its desk', () => {

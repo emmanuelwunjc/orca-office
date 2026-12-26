@@ -10,19 +10,41 @@ const MAX_PAGES = 50; // 100 items on each page
 const MAX_BUFFER = 16 * 1024 * 1024;
 const APP_ORCA = '/Applications/Orca.app/Contents/Resources/bin/orca';
 
-// The only commands that can run. VALUE is one element that does not start with "-".
-const VALUE = null;
+// The only commands that can run. VALUE is a non-empty string that does not start with "-".
+// ENV is a VALUE that is not blank and not "local".
+const VALUE = Symbol('value');
+const ENV = Symbol('env');
 const PS = Object.freeze(['orca', 'worktree', 'ps', '--limit', '2000', '--json']);
 const BOTS = Object.freeze(['orca', 'bot', 'list', '--json']);
 const ITEMS = Object.freeze(['orca', 'bot', 'item', 'list', '--bot', VALUE, '--status', 'needs-you,in-progress', '--limit', '100', '--json']);
-const ALLOWED = Object.freeze([PS, BOTS, ITEMS, Object.freeze([...ITEMS, '--cursor', VALUE])]);
+const ALLOWED = Object.freeze([
+  PS,
+  Object.freeze([...PS, '--environment', ENV]),
+  BOTS,
+  ITEMS,
+  Object.freeze([...ITEMS, '--cursor', VALUE]),
+  Object.freeze([...ITEMS, '--environment', ENV]),
+  Object.freeze([...ITEMS, '--cursor', VALUE, '--environment', ENV]),
+]);
 
 const isValue = (v) => typeof v === 'string' && v !== '' && !v.startsWith('-');
+const isEnv = (v) => isValue(v) && v.trim() !== '' && v !== 'local';
+
+// "--environment Name" or "--environment 'Sam'\''s Mac'" gives the unquoted computer name.
+export function parseSelector(selector) {
+  if (typeof selector !== 'string' || !selector.startsWith('--environment ')) return null;
+  let name = selector.slice('--environment '.length);
+  if (name.length >= 2 && name.startsWith("'") && name.endsWith("'")) {
+    name = name.slice(1, -1).replaceAll("'\\''", "'");
+  }
+  return name.trim() !== '' ? name : null;
+}
 
 export function guard(run) {
   return async (argv, opts) => {
-    const ok = ALLOWED.some((pattern) => pattern.length === argv.length
-      && pattern.every((part, i) => (part === VALUE ? isValue(argv[i]) : part === argv[i])));
+    const ok = ALLOWED.some((pattern) => pattern.length === argv.length && pattern.every((part, i) => (
+      part === VALUE ? isValue(argv[i]) : part === ENV ? isEnv(argv[i]) : part === argv[i]
+    )));
     if (!ok) throw new Error('command not allowed');
     return run(argv, opts);
   };
@@ -100,22 +122,25 @@ export function createCollector({
   const agents = newSource();
   const bots = newSource();
   const items = new Map();
+  const hosts = new Map();
+  const hostItems = new Map();
+  let knownHosts = null; // computers from the last good, complete read of this computer
 
   const call = async (argv, isGood) => goodResult(await safeRun([...argv], { timeout: TIMEOUT }), isGood);
 
-  function start(source, interval, load) {
+  function start(source, interval, load, wait = true) {
     const age = now() - source.lastRun;
     if (source.running || (source.lastRun !== null && age >= 0 && age <= interval)) return;
     source.lastRun = now();
     const job = load()
       .then((data) => Object.assign(source, { data, lastGoodAt: now(), failed: false }),
         () => { source.failed = true; })
-      .finally(() => { source.running = null; running.delete(job); });
+      .finally(() => { source.running = null; if (wait) running.delete(job); });
     source.running = job;
-    running.add(job);
+    if (wait) running.add(job);
   }
 
-  async function loadItems(bot) {
+  async function loadItems(bot, env = null) {
     const all = [];
     const seen = new Set();
     let cursor = null;
@@ -123,6 +148,7 @@ export function createCollector({
       if (seen.size >= MAX_PAGES) throw new Error('too many pages');
       const argv = ITEMS.map((part) => (part === VALUE ? bot : part));
       if (cursor !== null) argv.push('--cursor', cursor);
+      if (env !== null) argv.push('--environment', env);
       const result = await call(argv, goodItems);
       all.push(...result.items);
       cursor = result.nextCursor ?? null;
@@ -132,16 +158,65 @@ export function createCollector({
     return all;
   }
 
-  function startItems() {
+  const startItems = () => {
     for (const [bot, source] of items) start(source, INTERVALS.items, () => loadItems(bot));
+  };
+  const startHostItems = () => {
+    for (const map of hostItems.values()) {
+      for (const [bot, entry] of map) start(entry.source, INTERVALS.items, () => loadItems(bot, entry.on), false);
+    }
+  };
+  const startHosts = () => {
+    for (const [name, source] of hosts) start(source, INTERVALS.agents, () => call([...PS, '--environment', name], goodPs), false);
+  };
+
+  async function loadAgents() {
+    const result = await call(PS, goodPs);
+    if (result.truncated === false && Array.isArray(result.hostScope?.omittedHostIds)) {
+      const omittedIds = new Set(result.hostScope.omittedHostIds);
+      const next = new Set();
+      for (const entry of Array.isArray(result.hostScope?.omittedHostSelectors) ? result.hostScope.omittedHostSelectors : []) {
+        if (!omittedIds.has(entry?.hostId)) continue;
+        const name = parseSelector(entry?.selector);
+        if (isEnv(name)) next.add(name);
+      }
+      knownHosts = next;
+      for (const name of hosts.keys()) if (!next.has(name)) hosts.delete(name);
+      for (const name of next) if (!hosts.has(name)) hosts.set(name, newSource());
+      for (const host of hostItems.keys()) if (!next.has(host)) hostItems.delete(host);
+      startHosts();
+    }
+    return result;
   }
 
   async function loadBots() {
     const result = await call(BOTS, goodBots);
-    const names = new Set(result.bots.map((bot) => bot.name));
-    for (const name of items.keys()) if (!names.has(name)) items.delete(name);
-    for (const name of names) if (!items.has(name)) items.set(name, newSource());
-    startItems(); // inside this job, so settled() also waits for these reads
+    const localNames = new Set();
+    const remoteByHost = new Map();
+    for (const bot of result.bots) {
+      if ((bot?.server ?? null) === null) {
+        localNames.add(bot.name);
+        continue;
+      }
+      const host = typeof bot.server?.name === 'string' && bot.server.name.trim() !== '' ? bot.server.name : 'name not known';
+      if (knownHosts !== null && !knownHosts.has(host)) continue;
+      if (!remoteByHost.has(host)) remoteByHost.set(host, new Map());
+      remoteByHost.get(host).set(bot.name, typeof bot.server?.on === 'string' ? bot.server.on : '');
+    }
+    for (const name of items.keys()) if (!localNames.has(name)) items.delete(name);
+    for (const name of localNames) if (!items.has(name)) items.set(name, newSource());
+    for (const host of hostItems.keys()) if (!remoteByHost.has(host)) hostItems.delete(host);
+    for (const [host, botMap] of remoteByHost) {
+      if (!hostItems.has(host)) hostItems.set(host, new Map());
+      const cur = hostItems.get(host);
+      for (const name of cur.keys()) if (!botMap.has(name)) cur.delete(name);
+      for (const [name, on] of botMap) {
+        if (cur.has(name)) cur.get(name).on = on;
+        else cur.set(name, { source: newSource(), on });
+      }
+    }
+    startItems(); // inside this job, so settled() also waits for local item reads
+    startHostItems(); // background only: settled() never waits for remote item reads
     return result;
   }
 
@@ -150,14 +225,21 @@ export function createCollector({
     const progress = Object.fromEntries(await Promise.all((config.progress ?? []).map(async (name) => [
       name, await readText(join(dir, 'progress', `${name}.json`)).catch(() => null),
     ])));
-    start(agents, INTERVALS.agents, () => call(PS, goodPs));
+    start(agents, INTERVALS.agents, loadAgents);
     start(bots, INTERVALS.bots, loadBots);
     startItems();
+    startHosts();
+    startHostItems();
     return {
       config,
       agents: snapshot(agents),
       bots: snapshot(bots),
       items: Object.fromEntries([...items].map(([name, source]) => [name, snapshot(source)])),
+      hosts: Object.fromEntries([...hosts].map(([name, source]) => [name, snapshot(source)])),
+      hostItems: Object.fromEntries([...hostItems].map(([host, map]) => [
+        host,
+        Object.fromEntries([...map].map(([name, { source }]) => [name, snapshot(source)])),
+      ])),
       progress,
     };
   }

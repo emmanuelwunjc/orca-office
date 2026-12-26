@@ -1,5 +1,5 @@
 // Pure function: raw data, config and time give the panel model.
-import { INTERVALS } from './collect.js';
+import { INTERVALS, parseSelector } from './collect.js';
 
 const MINUTE = 60000;
 const DAY = 24 * 60 * MINUTE;
@@ -19,11 +19,18 @@ const waits = (agent) => agent.state === 'waiting' || agent.state === 'blocked';
 const list = (v) => (Array.isArray(v) ? v : []);
 // A value that is not a string is never a key: it must not stop the full page.
 const own = (map, key) => (map && typeof key === 'string' && Object.hasOwn(map, key) ? map[key] : undefined);
+const botId = (host, name) => (text(name) ? JSON.stringify([host ?? null, name]) : null);
+const paneId = (host, key) => (text(key) ? JSON.stringify([host ?? null, key]) : null);
+const sessionId = (host, id) => (text(id) ? JSON.stringify([host ?? null, id]) : null);
+const deskKey = (host, agent) => {
+  const id = text(agent.orcaSessionId) ?? text(agent.paneKey);
+  return id ? (host === null ? id : `host:${encodeURIComponent(host)}:${id}`) : null;
+};
 
 // "--environment Name" gives "Name". An id is never shown.
 const computerName = (ps, id) => {
   const selector = list(ps.hostScope?.omittedHostSelectors).find((s) => s?.hostId === id)?.selector;
-  return text(text(selector)?.replace(/^--environment\s+/, '').replace(/^(['"])(.*)\1$/, '$2')) ?? 'name not known';
+  return parseSelector(selector) ?? 'name not known';
 };
 
 // Minutes from `then` to `now`, or null when not known.
@@ -35,6 +42,20 @@ function sourceRow(name, source, interval, now, complete) {
   const old = lastGoodAt !== null && (failed || age < 0 || age > 3 * interval);
   const note = lastGoodAt === null ? 'not read' : old ? 'old' : complete ? null : 'list not complete';
   return { name, ok: lastGoodAt !== null && !old, lastGoodAt, note };
+}
+
+function hostEntry(name, source, now, isOff) {
+  const { lastGoodAt, failed, data } = source ?? { lastGoodAt: null, failed: false, data: null };
+  const age = now - lastGoodAt;
+  const old = lastGoodAt !== null && (failed || age < 0 || age > 3 * INTERVALS.agents);
+  const cut = data !== null && data.truncated !== false;
+  const isCurrent = lastGoodAt !== null && !old;
+  const isRead = isCurrent && !cut;
+  const worktrees = list(data?.worktrees);
+  const unknown = worktrees.some((w) => w.agents.some((a) => !STATES.includes(a.state)));
+  const note = isRead ? (unknown ? 'list not complete' : null)
+    : isOff ? 'off' : lastGoodAt === null ? 'not read' : old ? 'old' : 'list not complete';
+  return { name, isCurrent, isRead, unknown, worktrees, row: { name: `host:${name}`, ok: isRead, lastGoodAt, note } };
 }
 
 const mapped = (config, name) => (text(name) ? own(config.projects, name) ?? name : null);
@@ -65,10 +86,10 @@ function placeOf(config, worktree, agent) {
   return { department: byBot || byWord || NOT_SURE, title, reason };
 }
 
-function sentenceOf(department, title, agent, items) {
+function sentenceOf(department, title, agent, items, ownerId) {
   if (department === 'Leads') {
     const [newest] = items
-      .filter((i) => i.status === 'in_progress' && i.chat?.id === agent.orcaSessionId && text(i.title))
+      .filter((i) => i.status === 'in_progress' && i.chat?.id === agent.orcaSessionId && (!ownerId || i.botId === ownerId) && text(i.title))
       .sort((a, b) => (time(b.updatedAt) ?? 0) - (time(a.updatedAt) ?? 0));
     if (newest) return newest.title;
   }
@@ -82,14 +103,14 @@ function requestOf(agent) {
 }
 
 // The work of a bot home chat. `open` holds the in_progress items of the sources that are not old.
-function homeWork(bot, agent, open, fresh, atWork) {
+function homeWork(host, ownerId, agent, open, fresh, atWork) {
   const work = (from, sentence, more = 0) => ({ sentence, from, more });
   const newest = (items) => [...items].sort((a, b) => (time(b.updatedAt) ?? 0) - (time(a.updatedAt) ?? 0))[0].title;
   const id = text(agent.orcaSessionId);
-  const mine = id ? open.filter((i) => i.chat?.id === id) : [];
+  const mine = id && ownerId ? open.filter((i) => i.botId === ownerId && i.chat?.id === id) : [];
   if (mine.length) return work('item', newest(mine), mine.length - 1);
   // A home chat that was replaced leaves its items on the older chat.
-  const loose = open.filter((i) => i.bot === bot && !atWork.has(i.chat?.id));
+  const loose = ownerId ? open.filter((i) => i.botId === ownerId && !atWork.has(sessionId(host, i.chat?.id))) : [];
   if (loose.length) return work('bot-item', newest(loose), loose.length - 1);
   // A finished chat shows only the title of an item: its title and its last request can be a chat message.
   if (agent.state !== 'done') {
@@ -97,7 +118,7 @@ function homeWork(bot, agent, open, fresh, atWork) {
     const request = requestOf(agent);
     if (request) return work('request', request);
   }
-  return fresh.has(bot) ? work('none', 'No open work') : work('unknown', 'Work not known');
+  return fresh.has(ownerId) ? work('none', 'No open work') : work('unknown', 'Work not known');
 }
 
 // A code span, or a pair of ** or __ around words. A name such as a_b, 2*3 or __init__.py has no such pair.
@@ -115,10 +136,11 @@ function firstLine(value, clean = (line) => line) {
 }
 
 // The bot of a worker, and whether its parent is the home chat of that bot.
-function jobFrom(worktree, agent, homePanes) {
+function jobFrom(host, worktree, agent, ownerId, homePanes) {
   const bot = worktree.botHome === true ? null : text(worktree.bot);
   if (!bot) return null;
-  return homePanes.get(text(agent.parentPaneKey)) === bot ? `${bot}, from its home chat` : bot;
+  const parent = paneId(host, agent.parentPaneKey);
+  return parent && homePanes.get(parent) === ownerId ? `${bot}, from its home chat` : bot;
 }
 
 function statusOf(agent, quietMs, now) {
@@ -173,7 +195,6 @@ function projectRow(config, entry, content, now) {
   } catch {
     // No usable file: the row says "not known".
   }
-  // The file names the project. Else the config does.
   const name = text(file?.project) ?? mapped(config, entry) ?? entry;
   const unknown = { name, known: false, state: null, done: null, total: null, unit: null, goal: null, updatedAt: null, old: null };
   const updatedAt = Date.parse(file?.updatedAt);
@@ -197,121 +218,162 @@ export function buildModel(raw, rawConfig, nowMs) {
   const omitted = list(ps.hostScope?.omittedHostIds);
   // Each entry is a computer: { name }.
   const unreachable = list(raw.bots.data?.unreachable).map((host) => text(host?.name) ?? 'name not known');
+  const unreachableSet = new Set(unreachable);
   // A reply that does not say it is complete is not complete.
   const psCut = raw.agents.data !== null && (ps.truncated !== false || !Array.isArray(ps.hostScope?.omittedHostIds));
   const botsCut = raw.bots.data !== null && !Array.isArray(raw.bots.data.unreachable);
 
-  const itemSources = Object.entries(raw.items);
-  const items = itemSources.flatMap(([bot, source]) => list(source.data).map((item) => ({ ...item, bot })));
+  const rawHosts = raw.hosts ?? {};
+  const hostNames = [...new Set([...omitted.map((id) => computerName(ps, id)), ...unreachable, ...Object.keys(rawHosts)])];
+  const hostEntries = hostNames.map((name) => hostEntry(name, own(rawHosts, name), nowMs, unreachableSet.has(name)));
+  const unreadHosts = new Set(hostEntries.filter((h) => !h.isRead).map((h) => h.name));
 
-  const worktrees = list(ps.worktrees);
-  const unknownState = worktrees.some((w) => w.agents.some((a) => !STATES.includes(a.state)));
-  const agentsSource = sourceRow('agents', raw.agents, INTERVALS.agents, nowMs, !psCut && !unknownState);
+  const itemEntry = (host, bot, source) => {
+    const data = list(source.data);
+    const label = host === null ? `items:${bot}` : `items:${host}:${bot}`;
+    return { host, bot, id: botId(host, bot), data, row: sourceRow(label, source, INTERVALS.items, nowMs, data.every((i) => ITEM_STATES.includes(i.status))) };
+  };
+  const localItemSources = Object.entries(raw.items ?? {}).map(([bot, source]) => itemEntry(null, bot, source));
+  const remoteItemSources = Object.entries(raw.hostItems ?? {}).flatMap(([host, map]) => (
+    Object.entries(map ?? {}).map(([bot, source]) => itemEntry(host, bot, source))
+  ));
+  const allItemSources = [...localItemSources, ...remoteItemSources];
+  const itemByBot = new Map(allItemSources.map((s) => [s.id, s]));
+  const items = allItemSources.flatMap((s) => s.data.map((item) => ({ ...item, bot: s.bot, host: s.host, botId: s.id })));
+
+  const localWorktrees = list(ps.worktrees);
+  const localUnknown = localWorktrees.some((w) => w.agents.some((a) => !STATES.includes(a.state)));
+  const unknownState = localUnknown || hostEntries.some((h) => h.unknown);
+  const agentsSource = sourceRow('agents', raw.agents, INTERVALS.agents, nowMs, !psCut && !localUnknown);
   const botsSource = sourceRow('bots', raw.bots, INTERVALS.bots, nowMs, !botsCut);
-  const itemRows = itemSources.map(([bot, source]) => sourceRow(`items:${bot}`, source, INTERVALS.items, nowMs,
-    list(source.data).every((i) => ITEM_STATES.includes(i.status))));
+  const botsComplete = botsSource.ok && !botsCut;
+
+  const botEntries = list(raw.bots.data?.bots).map((b) => {
+    const host = (b?.server ?? null) === null ? null : (text(b.server?.name) ?? 'name not known');
+    return { name: b.name, host, id: botId(host, b.name) };
+  });
+  const listedBots = new Set(botEntries.map((b) => b.id).filter(Boolean));
+  const ownerOf = (host, worktree) => {
+    const name = text(worktree.bot);
+    if (!name) return null;
+    if (host === null || worktree.botHome === true) return botId(host, name);
+    const remote = botId(host, name);
+    if (listedBots.has(remote)) return remote;
+    return botsComplete && !unreachableSet.has(host) ? botId(null, name) : remote;
+  };
+
+  const allWorktrees = [
+    ...localWorktrees.map((worktree) => ({ host: null, worktree, sourceOk: agentsSource.ok })),
+    ...hostEntries.flatMap((h) => h.worktrees.map((worktree) => ({ host: h.name, worktree, sourceOk: h.isCurrent }))),
+  ];
 
   // Old item data is never shown as the work of a bot home chat.
-  const fresh = new Set(itemSources.filter((_, at) => itemRows[at].ok).map(([bot]) => bot));
-  const open = items.filter((i) => fresh.has(i.bot) && i.status === 'in_progress' && text(i.title));
-  const atWork = new Set(worktrees.flatMap((w) => w.agents).filter((a) => a.state !== 'done').map((a) => a.orcaSessionId).filter(Boolean));
+  const fresh = new Set(allItemSources.filter((s) => s.row.ok).map((s) => s.id));
+  const open = items.filter((i) => fresh.has(i.botId) && i.status === 'in_progress' && text(i.title));
+  const atWork = new Set(allWorktrees.flatMap(({ host, worktree }) => (
+    worktree.agents.filter((a) => a.state !== 'done').map((a) => sessionId(host, a.orcaSessionId))
+  )).filter(Boolean));
 
-  const homePanes = new Map(worktrees.filter((w) => w.botHome === true)
-    .flatMap((w) => w.agents.filter((a) => text(a.paneKey)).map((a) => [a.paneKey, w.bot])));
-
-  const entries = worktrees.flatMap((worktree) => worktree.agents.map((agent) => {
-    const { department, title, reason } = placeOf(config, worktree, agent);
-    let status = statusOf(agent, quietMs, nowMs);
-    if (!agentsSource.ok && status !== 'red') status = 'gray';
-    const work = worktree.botHome === true
-      ? homeWork(worktree.bot, agent, open, fresh, atWork)
-      : { sentence: sentenceOf(department, title, agent, items), from: null, more: 0 };
-    const desk = {
-      key: text(agent.orcaSessionId) ?? text(agent.paneKey),
-      project: projectOf(config, worktree),
-      sentence: work.sentence,
-      status,
-      minutes: minutesSince(agent.stateStartedAt, nowMs),
-      quietMinutes: minutesSince(agent.updatedAt, nowMs),
-      from: work.from,
-      more: work.more,
-      reason,
-      jobFrom: jobFrom(worktree, agent, homePanes),
-      tool: firstLine(agent.toolName),
-      words: firstLine(agent.lastAssistantMessage, noMarks),
-      agents: null, // only on the desk of a lead
-      openItems: null,
-    };
-    return { agent, department, desk, bot: worktree.bot, home: worktree.botHome === true };
+  const homePanes = new Map(allWorktrees.filter(({ worktree }) => worktree.botHome === true).flatMap(({ host, worktree }) => {
+    const owner = ownerOf(host, worktree);
+    return worktree.agents.filter((a) => text(a.paneKey)).map((a) => [paneId(host, a.paneKey), owner]);
   }));
 
+  const entries = allWorktrees.flatMap(({ host, worktree, sourceOk }) => {
+    const ownerId = ownerOf(host, worktree);
+    return worktree.agents.map((agent) => {
+      const { department, title, reason } = placeOf(config, worktree, agent);
+      let status = statusOf(agent, quietMs, nowMs);
+      if (!sourceOk && status !== 'red') status = 'gray';
+      const work = worktree.botHome === true
+        ? homeWork(host, ownerId, agent, open, fresh, atWork)
+        : { sentence: sentenceOf(department, title, agent, items, ownerId), from: null, more: 0 };
+      const desk = {
+        key: deskKey(host, agent),
+        project: projectOf(config, worktree),
+        sentence: work.sentence,
+        status,
+        minutes: minutesSince(agent.stateStartedAt, nowMs),
+        quietMinutes: minutesSince(agent.updatedAt, nowMs),
+        from: work.from,
+        more: work.more,
+        reason,
+        jobFrom: jobFrom(host, worktree, agent, ownerId, homePanes),
+        tool: firstLine(agent.toolName),
+        words: firstLine(agent.lastAssistantMessage, noMarks),
+        agents: null, // only on the desk of a lead
+        openItems: null,
+        host,
+      };
+      return { agent, department, desk, bot: worktree.bot, host, ownerId, home: worktree.botHome === true };
+    });
+  });
+
   const needsYou = items.filter((i) => i.status === 'needs_you' && !snoozed(i, nowMs));
-  const asked = new Set(needsYou.map((i) => i.chat?.id).filter(Boolean));
+  const matchesItem = (e, item) => text(e.agent.orcaSessionId) !== null && e.agent.orcaSessionId === item.chat?.id
+    && (item.host === null ? (e.host === null || e.ownerId === item.botId) : e.host === item.host);
   const waiting = [
     ...needsYou.map((item) => ({
-      key: `item:${text(item.uid) ?? 'name not known'}`,
-      project: entries.find((e) => e.agent.orcaSessionId && e.agent.orcaSessionId === item.chat?.id)?.desk.project
-        ?? mapped(config, item.bot),
+      key: item.host === null ? `item:${text(item.uid) ?? 'name not known'}` : `item:${encodeURIComponent(item.host)}:${text(item.uid) ?? 'name not known'}`,
+      project: entries.find((e) => matchesItem(e, item))?.desk.project ?? mapped(config, item.bot),
       text: text(item.title) ?? text(item.question?.text),
       since: time(item.updatedAt),
       from: 'item',
       by: item.bot,
     })),
-    ...entries.filter((e) => waits(e.agent) && !asked.has(e.agent.orcaSessionId))
+    ...entries.filter((e) => waits(e.agent) && !needsYou.some((i) => matchesItem(e, i)))
       .map((e) => agentRow(e, nowMs)).filter(Boolean),
   ].sort((a, b) => (a.since ?? 0) - (b.since ?? 0));
 
-  // One row for each computer. "off": it did not answer. "not read": the reply left it out.
-  const hosts = [...new Set([...omitted.map((id) => computerName(ps, id)), ...unreachable])]
-    .map((name) => ({ name: `host:${name}`, ok: false, lastGoodAt: null, note: unreachable.includes(name) ? 'off' : 'not read' }));
   const projects = (config.progress ?? []).map((entry) => projectRow(config, entry, raw.progress[entry], nowMs));
   const progressRows = projects.map((p) => ({
     name: `progress:${p.name}`, ok: p.known, lastGoodAt: p.known ? nowMs : null, note: p.known ? null : 'not read',
   }));
 
-  const reads = [agentsSource, ...itemRows];
-  const readTimes = reads.map((s) => s.lastGoodAt).filter((at) => at !== null);
+  // "Data from HH:MM" uses only this computer's reads.
+  const readTimes = [agentsSource, ...localItemSources.map((s) => s.row)].map((s) => s.lastGoodAt).filter((at) => at !== null);
   const thisComplete = !error && agentsSource.ok && !psCut;
-  const departmentsComplete = thisComplete && hosts.length === 0;
-
-  // Counts and corners need the full list of the agents of this computer, and of the bots.
-  const counted = thisComplete && botsSource.ok && !botsCut;
-  // A computer is not read: the counts and the corner are for this computer only, and the page says so.
-  const partial = counted && hosts.length > 0;
-  // A bot of this computer has no `server`. A bot of a computer that is not read is never quiet.
-  const here = (b) => !partial || (b?.server ?? null) === null;
-  // The number of items of a bot, or null when its item list is not read, not complete or old.
-  const openItems = (bot) => {
-    const row = text(bot) && itemRows.find((s) => s.name === `items:${bot}`);
-    return row?.ok && row.note === null ? list(own(raw.items, bot)?.data).length : null;
+  const departmentsComplete = thisComplete && unreadHosts.size === 0;
+  const counted = thisComplete && botsComplete;
+  const partial = counted && unreadHosts.size > 0;
+  const here = (b) => !partial || b.host === null;
+  const openItems = (id) => {
+    const info = id && itemByBot.get(id);
+    return info?.row.ok && info.row.note === null ? info.data.length : null;
   };
   const homes = entries.filter((e) => e.home);
   const workers = entries.filter((e) => !e.home);
-  const crew = (bot) => unique(workers.filter((e) => e.bot === bot && e.agent.state !== 'done')).length;
+  const crew = (id) => unique(workers.filter((e) => e.ownerId === id && (!partial || e.host === null) && e.agent.state !== 'done')).length;
   for (const e of homes.filter((h) => h.department === 'Leads')) {
-    e.desk.agents = counted && text(e.bot) ? crew(e.bot) : null;
-    e.desk.openItems = openItems(e.bot);
+    e.desk.agents = counted && e.ownerId && (!partial || e.host === null) ? crew(e.ownerId) : null;
+    e.desk.openItems = openItems(e.ownerId);
   }
 
   // A lead with nothing to do. Each doubt keeps its desk.
   const done = (e) => e.agent.state === 'done';
-  const quiet = counted ? list(raw.bots.data?.bots).filter(here).map((b) => b.name).filter((bot) => (own(config.bots, bot) ?? 'Leads') === 'Leads'
-    && openItems(bot) !== null && !items.some((i) => i.status === 'needs_you' && i.bot === bot)
-    && entries.every((e) => e.bot !== bot || done(e))) : [];
+  const quietMap = new Map();
+  if (counted) {
+    for (const b of botEntries.filter(here)) {
+      if (!b.id || quietMap.has(b.id) || (own(config.bots, b.name) ?? 'Leads') !== 'Leads') continue;
+      if (openItems(b.id) === null || items.some((i) => i.status === 'needs_you' && i.botId === b.id)) continue;
+      if (entries.every((e) => e.ownerId !== b.id || done(e))) quietMap.set(b.id, b);
+    }
+  }
 
   // A done home chat has one desk for its bot: the newest, when no home chat of the bot is at work.
-  const atHome = new Set(homes.filter((e) => !done(e)).map((e) => e.bot));
+  const atHome = new Set(homes.filter((e) => !done(e)).map((e) => e.ownerId));
   const homeDesks = new Map();
-  for (const e of [...homes].filter((h) => done(h) && !atHome.has(h.bot) && !quiet.includes(h.bot)).sort(newestFirst)) {
-    if (!homeDesks.has(e.bot)) homeDesks.set(e.bot, { ...e.desk, status: 'done', department: e.department });
+  for (const e of [...homes].filter((h) => done(h) && !atHome.has(h.ownerId) && !quietMap.has(h.ownerId)).sort(newestFirst)) {
+    const key = e.ownerId ?? e.desk.key;
+    if (!homeDesks.has(key)) homeDesks.set(key, { ...e.desk, status: 'done', department: e.department });
   }
-  const coffee = counted ? coffeeOf(workers, nowMs) : null;
+  const coffee = counted ? coffeeOf(partial ? workers.filter((e) => e.host === null) : workers, nowMs) : null;
+  const itemRows = allItemSources.map((s) => s.row);
 
   return {
     error,
     readAt: readTimes.length ? Math.min(...readTimes) : null,
-    waitingComplete: departmentsComplete && !unknownState && botsSource.ok && !botsCut
-      && itemRows.every((s) => s.ok && s.note === null),
+    waitingComplete: departmentsComplete && !unknownState && botsComplete && itemRows.every((s) => s.ok && s.note === null),
     departmentsComplete,
     ticketPrefixes: config.ticketPrefixes ?? [], // title codes that the web page moves to the small line
     waiting,
@@ -319,14 +381,14 @@ export function buildModel(raw, rawConfig, nowMs) {
     departments: departmentsOf(config, entries),
     // Only the web page reads the next four. The panel does not change.
     homeDesks: [...homeDesks.values()],
-    corner: counted ? quiet.map((bot) => {
-      const chats = homes.filter((e) => e.bot === bot);
-      return { name: mapped(config, bot), chat: chats.length > 0, desks: chats.map((e) => e.desk.key).filter(Boolean) };
+    corner: counted ? [...quietMap.values()].map((b) => {
+      const chats = homes.filter((e) => e.ownerId === b.id);
+      return { name: mapped(config, b.name), host: b.host, chat: chats.length > 0, desks: chats.map((e) => e.desk.key).filter(Boolean) };
     }) : null,
     coffee,
     partial,
     // Every configured department, also with no agent.
     rooms: [...new Set(config.departments ?? [])].filter((name) => name !== NOT_SURE),
-    sources: [agentsSource, botsSource, ...itemRows, ...hosts, ...progressRows],
+    sources: [agentsSource, botsSource, ...itemRows, ...hostEntries.map((h) => h.row), ...progressRows],
   };
 }

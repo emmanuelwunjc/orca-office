@@ -87,15 +87,14 @@ const department = (d) => `<details data-key="${esc(d.name)}"><summary><b>${esc(
 
 // The footer: one line for each computer, then each other source that was not read.
 function footerLines(sources) {
-  const problems = sources.filter((s) => s.note !== null);
-  const computers = new Set(problems.filter((s) => s.name.startsWith('host:')).map((s) => s.name.slice(5)));
-  return problems
-    // A bot with the name of a computer that is not read adds nothing.
-    .filter((s) => !(s.name.startsWith('items:') && computers.has(s.name.slice(6))))
+  return sources
+    .filter((s) => s.note !== null)
     .map((s) => {
       if (s.name.startsWith('host:')) {
         const name = s.name === 'host:name not known' ? 'A computer' : s.name.slice(5);
-        return `${name} is ${s.note === 'off' ? 'off' : 'not read'}. Its agents are not shown.`;
+        if (s.note === 'off' || s.note === 'not read') return `${name} is ${s.note}. Its agents are not shown.`;
+        const words = s.note === 'old' ? `Old data, from ${clock(s.lastGoodAt)}` : s.note;
+        return `${name}: ${words}`;
       }
       const words = s.note === 'old' ? `Old data, from ${clock(s.lastGoodAt)}` : s.note === 'not read' ? 'Not read' : s.note;
       return `${s.name}: ${words}`;

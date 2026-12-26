@@ -67,9 +67,10 @@ function room({ name, hue, desks, complete, roomy, corner = '' }) {
 }
 
 // A lead with nothing to do: a sleeping dog and its name. With no home chat its state is not known.
-// `partial`: a computer is not read, and the bot can have a worker there.
-const quietBot = (partial) => ({ name, chat, desks }) => `<li data-key="quiet:${esc(name)}" data-desks="${esc(desks.join(' '))}" tabindex="-1">${dog('yellow')}<span>${bdi(name)}</span>`
-  + `${partial ? ' <span>On this computer</span>' : ''}${chat ? '' : ` ${mark('gray')}`}</li>`;
+// Each mark names the computer of the bot when more than one computer is known.
+const quietKey = (name, host) => (host === null ? `quiet:${name}` : `quiet-host:${host.length}:${host}:${name}`);
+const quietBot = (showLocalWhere) => ({ name, host = null, chat, desks }) => `<li data-key="${esc(quietKey(name, host))}" data-desks="${esc(desks.join(' '))}" tabindex="-1">${dog('yellow')}<span>${bdi(name)}</span>`
+  + `${host !== null ? ` <span>On ${bdi(host)}</span>` : showLocalWhere ? ' <span>On this computer</span>' : ''}${chat ? '' : ` ${mark('gray')}`}</li>`;
 
 const coffee = ({ count, titles, more }, place) => coffeeCorner(count, [
   ...titles.map(bdi),
@@ -81,13 +82,14 @@ function office(model, desks) {
   const complete = model.departmentsComplete;
   const listed = [...new Set([...model.rooms, ...model.departments.map((d) => d.name), ...model.homeDesks.map((d) => d.department)])].filter((name) => name !== NOT_SURE);
   const names = [...new Set([LEADS, ...listed, ...(desks.some((d) => d.department === NOT_SURE) ? [NOT_SURE] : [])])];
+  const showLocalWhere = model.partial || model.corner?.some((c) => c.host !== null) || model.sources.some((s) => s.name.startsWith('host:'));
   const draw = (name) => room({
     name,
     hue: listed.includes(name) ? listed.indexOf(name) % HUES : name === LEADS ? 0 : 'none',
     desks: desks.filter((d) => d.department === name),
     complete,
     roomy: desks.length <= ROOMY,
-    corner: name === LEADS && model.corner?.length ? quietCorner(model.corner.map(quietBot(model.partial))) : '',
+    corner: name === LEADS && model.corner?.length ? quietCorner(model.corner.map(quietBot(showLocalWhere))) : '',
   }) + (name === LEADS && model.coffee?.count ? coffee(model.coffee, where(model)) : '');
   const occupied = (name) => name === LEADS || desks.some((d) => d.department === name);
   const shut = names.filter((name) => !occupied(name));
@@ -145,9 +147,8 @@ function bar(row, at) {
 
 // What was not read, and what is old: computers by name, then the other sources.
 function problems(sources) {
-  const hosts = new Set(sources.filter((s) => s.name.startsWith('host:')).map((s) => s.name.slice(5)));
   return sources
-    .filter((s) => s.note !== null && !(s.name.startsWith('items:') && hosts.has(s.name.slice(6))))
+    .filter((s) => s.note !== null)
     .map((s) => {
       if (!s.name.startsWith('host:')) {
         const [kind, ...rest] = s.name.split(':');
@@ -155,7 +156,9 @@ function problems(sources) {
         return `${kind}${rest.length ? `:${bdi(rest.join(':'))}` : ''}: ${words}`;
       }
       const name = s.name === 'host:name not known' ? 'A computer' : bdi(s.name.slice(5));
-      return `${name} is ${s.note === 'off' ? 'off' : 'not read'}`;
+      if (s.note === 'off' || s.note === 'not read') return `${name} is ${s.note}`;
+      const words = s.note === 'old' ? `Old data, from ${clock(s.lastGoodAt)}` : s.note;
+      return `${name}: ${words}`;
     });
 }
 
@@ -177,7 +180,8 @@ export function fragment(model) {
   const agentsAt = sources.find((s) => s.name === 'agents')?.lastGoodAt ?? null;
   const known = agentsAt !== null; // with no agent data there is no room, and never a count of zero
   const desks = known ? desksOf(model) : [];
-  const count = !known ? 'No data yet.' : departmentsComplete || model.partial ? `${plural(desks.filter((d) => d.status !== 'done').length, 'agent')}${where(model)}.` : '';
+  const active = desks.filter((d) => d.status !== 'done' && (!model.partial || d.host === null)).length;
+  const count = !known ? 'No data yet.' : departmentsComplete || model.partial ? `${plural(active, 'agent')}${where(model)}.` : '';
   const head = [...problems(sources), readAt === null ? 'Not read' : `Data from ${clock(readAt)}`].join('. ');
   return [
     `<div data-from="head" data-at="${agentsAt ?? ''}">`,
