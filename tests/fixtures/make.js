@@ -33,14 +33,41 @@ export const botsReply = (names = ['Keeper'], unreachable = []) => ({
 export const OTHER = 'office-pc';
 export const NOT_READ = { hostScope: { hostIds: ['local'], omittedHostIds: ['host-2'], omittedHostSelectors: [{ hostId: 'host-2', selector: `--environment ${OTHER}` }] } };
 export const PAIRED_BOT = { name: 'Porter', server: { name: OTHER, on: OTHER } };
+// A second computer that answers: same hostId as this computer, as Orca gives it.
+export const OTHER_WORKTREES = [
+  worktree([agent({ orcaSessionId: 'home-Porter', paneKey: 'pane-Porter', taskTitle: 'Plan the harbor' })], { repo: 'home', bot: 'Porter', botHome: true }),
+  worktree([agent({ orcaSessionId: 'far-1', paneKey: 'pane-far-1', parentPaneKey: 'pane-Porter', taskTitle: '[Build] Paint the shed' })], { repo: 'harbor-repo', bot: 'Porter' }),
+];
+export const OTHER_PS = psReply(OTHER_WORKTREES);
 export const itemsReply = (items = [], nextCursor) => ({ ok: true, result: { items, nextCursor } });
 
 const source = (data, over = {}) => ({ lastGoodAt: NOW, failed: false, data, ...over });
-export const raw = ({ worktrees = [], items = [], ps = {}, progress = {}, config = CONFIG, bots = ['Keeper'] } = {}) => ({
-  config,
-  agents: source(psReply(worktrees, ps).result),
-  bots: source(botsReply(bots).result),
-  // All items are of the first bot.
-  items: Object.fromEntries(bots.map((bot, at) => [bot.name ?? bot, source(at === 0 ? items : [])])),
-  progress,
-});
+const asSource = (value) => (value && typeof value === 'object' && 'lastGoodAt' in value ? value : source(Array.isArray(value) ? psReply(value).result : value));
+export const raw = ({ worktrees = [], items = [], ps = {}, progress = {}, config = CONFIG, bots = ['Keeper'], hosts = {}, hostItems = {} } = {}) => {
+  const localItems = {};
+  const remoteItems = {};
+  for (const [at, bot] of bots.entries()) {
+    const data = at === 0 ? items : [];
+    if (bot?.server?.name) {
+      remoteItems[bot.server.name] ??= {};
+      remoteItems[bot.server.name][bot.name] = source(data);
+    } else {
+      localItems[bot.name ?? bot] = source(data);
+    }
+  }
+  for (const [host, map] of Object.entries(hostItems)) {
+    remoteItems[host] ??= {};
+    for (const [name, value] of Object.entries(map)) {
+      remoteItems[host][name] = value && typeof value === 'object' && 'lastGoodAt' in value ? value : source(value);
+    }
+  }
+  return {
+    config,
+    agents: source(psReply(worktrees, ps).result),
+    bots: source(botsReply(bots).result),
+    items: localItems,
+    hosts: Object.fromEntries(Object.entries(hosts).map(([host, value]) => [host, asSource(value)])),
+    hostItems: remoteItems,
+    progress,
+  };
+};

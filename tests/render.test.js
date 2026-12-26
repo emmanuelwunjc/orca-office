@@ -127,10 +127,20 @@ test('one line for each computer, by name, and a long text stops at two lines', 
   const html = page(input);
   const text = plain(html);
   assert.ok(text.includes('Far desk is not read. Its agents are not shown.'));
-  assert.doesNotMatch(text, /runtime:abc|items:Far desk/);
+  assert.doesNotMatch(text, /runtime:abc/);
+  assert.ok(text.includes('items:Far desk: Not read'), 'a failed item read keeps its own line also when a computer has the same name');
   assert.ok(text.includes('No report for 24 min.'));
   assert.match(plain(page(raw({ items: [item()] }))), /Asked 12 min ago Projects/, 'the name of the card is not said two times');
   assert.match(render(buildModel(raw(), raw().config, NOW)).css, /\.clamp \{[^}]*-webkit-line-clamp: 2/);
   assert.match(html, /<p class="clamp">Add the print layout\./);
   assert.doesNotMatch(html, /step/i);
+});
+
+test('a second computer with old data or a cut list shows its line in the sidebar footer', () => {
+  const input = raw({
+    ps: { hostScope: { hostIds: ['local'], omittedHostIds: ['h2'], omittedHostSelectors: [{ hostId: 'h2', selector: "--environment 'Sam'\\''s Mac'" }] } },
+    hosts: { "Sam's Mac": { lastGoodAt: NOW - 2 * MIN, failed: true, data: { worktrees: [], truncated: false, hostScope: { hostIds: ['local'], omittedHostIds: [] } } } },
+  });
+  const text = plain(page(input));
+  assert.ok(text.includes(`Sam&#39;s Mac: Old data, from ${hhmm(NOW - 2 * MIN)}`));
 });

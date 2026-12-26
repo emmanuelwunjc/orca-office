@@ -86,10 +86,10 @@ A lead is a bot home chat of a bot with no department in `bots`, or with `Leads`
 - A bot with no home chat, no worker and a "needs you" item has no desk and no mark. It shows only in the band at the top, and a snoozed item does not show there. With only items in progress, such a bot is in the quiet corner.
 - **Coffee corner** (next to the Leads room): the workers that finished in the last hour, with up to 3 titles. The number can be low, because a closed terminal can leave the read.
 - When the agent read of this computer or the bot list is not complete, there is no lead count and no corner. A finished home chat then gets a desk.
-- **A computer that is not read or is off** (a second computer that you paired with Orca): the corners and the counts stay for this computer. Each bot in the quiet corner says "On this computer", because it can have a worker on the other computer. The agent count at the top, the lead count and the coffee count also say "on this computer". A bot of this computer is a bot whose `server` is missing or null in the reply of `orca bot list`. Each other bot is a bot of a different computer. It is not in the quiet corner. The count per state stays hidden, the waiting title keeps "or more", and an empty room says "Not known". With the same bot name on two computers, the corner can show the bot of this computer only.
+- **A second computer** (a computer that you paired with Orca): when it answers, the page reads it too and shows desks from both computers. Each quiet bot says its computer ("On this computer", or "On office-pc" for a bot of that computer). When a paired computer is not read yet, is off, has old data, or has a cut list, the corners and the counts stay for this computer only. Each bot in the quiet corner says "On this computer", because it can have a worker on the other computer. The agent count at the top, the lead count and the coffee count also say "on this computer" and count only this computer's rows. A bot of this computer is a bot whose `server` is missing or null in the reply of `orca bot list`. Each other bot is a bot of a different computer and is not in the quiet corner while any computer is not read. The count per state stays hidden, the waiting title keeps "or more", and an empty room says "Not known".
 - **The card** also shows why the agent is in its department, who gave the job, the last step (a tool name), the time of the last report and the last words. A lead card says "Needs you or in progress: N". Waiting and planned items are not read, so they are not in that number.
 
-**"Last words" can show private text.** It is the first line of the last message of the agent, at most 160 characters. The card removes the Markdown marks from it: a `#` heading mark at the start, paired `**` and `__` around words, and backticks. A name such as `a_b` or `__init__.py` stays as it is. A message can hold raw tool output, and thus passwords, keys or other secrets. The page listens only on this computer, needs the key and escapes the text. It does not remove secrets. Do not share your screen or a picture of a card before you read it.
+**"Last words" can show private text.** It is the first line of the last message of the agent, at most 160 characters. The card removes the Markdown marks from it: a `#` heading mark at the start, paired `**` and `__` around words, and backticks. A name such as `a_b` or `__init__.py` stays as it is. A message can hold raw tool output, and thus passwords, keys or other secrets. Last words, task titles, item titles and tool names of a paired second computer also show on the page and in the sidebar panel. The page listens only on this computer, needs the key and escapes the text. It does not remove secrets. Do not share your screen or a picture of a card before you read it.
 
 The data needs a key, because other accounts on your computer can reach a local port. The first start makes the key. This command copies your bookmark, with the key, to the clipboard. If you set `OFFICE_PORT`, put that port in the command.
 
@@ -101,7 +101,7 @@ The browser keeps the key in its history and bookmarks, and browser sync can cop
 
 ## What it reads
 
-- Three read-only Orca commands: `orca worktree ps`, `orca bot list` and `orca bot item list`. These give agent states, task titles, the last tool name and last message of an agent, the last request to a bot, and open items.
+- Three read-only Orca commands: `orca worktree ps`, `orca bot list` and `orca bot item list`. The tool sends these three read-only Orca commands to paired computers too: `orca bot list` asks all paired computers, `orca worktree ps --environment <name>` reads the agents of a paired computer, and `orca bot item list --bot <bot> --status needs-you,in-progress --limit 100 --json --environment <target>` (with optional `--cursor <cursor>` before `--environment`) reads the open items of a paired bot. These give agent states, task titles, the last tool name and last message of an agent, the last request to a bot, and open items. Last words, task titles, item titles and tool names of the second computer show on the page and in the sidebar panel.
 - `~/.orca/office-panel/config.json`: your names. The key `ticketPrefixes` (for example `["K"]`) names your ticket codes. A title `K62: fix the date` then shows "Fix the date" on the desk, and `K62` on the small line.
 - `~/.orca/office-panel/progress/<project>.json`: one file for each project in your config.
 
@@ -143,7 +143,7 @@ Then delete the `orca-office` folder.
 | File | Job |
 |---|---|
 | `src/collect.js` | Runs the Orca commands, reads the local files, keeps the last good reply |
-| `src/model.js` | Raw data, config and time give the panel model |
+| `src/model.js`, `src/sources.js` | Raw data, config and time give the panel model; `sources.js` normalizes paired computers and bot identity |
 | `src/render.js` | The model gives escaped HTML and the CSS |
 | `plugin/`, `orca-plugin.json` | The sidebar panel |
 | `src/web/server.js`, `key.js`, `main.js` | The web server and its key |

@@ -4,7 +4,7 @@ import { request } from 'node:http';
 import { createCollector } from '../src/collect.js';
 import { createOfficeServer } from '../src/web/server.js';
 import { page } from '../src/web/page.js';
-import { NOW, CONFIG, psReply, botsReply, itemsReply, item, worktree, agent } from './fixtures/make.js';
+import { NOW, CONFIG, OTHER, NOT_READ, PAIRED_BOT, psReply, botsReply, itemsReply, item, worktree, agent } from './fixtures/make.js';
 
 const KEY = 'ab'.repeat(32);
 
@@ -129,4 +129,27 @@ test('a build error gives a fixed 500, and the next request tries again', async 
   assert.deepEqual(r.logs, ['office-web: a page build failed.']);
   broken = false;
   assert.equal((await r.get()).status, 200);
+});
+
+test('/data finishes and shows this computer when a remote worktree read and remote item read never end', async (t) => {
+  const never = new Promise(() => {});
+  const run = async (argv) => {
+    if (argv.includes('--environment')) return never;
+    if (argv[1] === 'worktree') return JSON.stringify(psReply([worktree([agent()])], NOT_READ));
+    if (argv[2] === 'list') return JSON.stringify(botsReply(['Keeper', PAIRED_BOT]));
+    return JSON.stringify(itemsReply([item()]));
+  };
+  const collector = createCollector({ run, readText: async () => JSON.stringify(CONFIG), now: () => NOW, home: '/home/x' });
+  const server = await createOfficeServer({ collector, page, now: () => NOW, port: 0, key: KEY }).listen();
+  t.after(() => server.close());
+  const { port } = server.address();
+  const reply = await new Promise((ok, fail) => {
+    request({ host: '127.0.0.1', port, path: '/data', method: 'GET', headers: { 'x-office-key': KEY }, agent: false }, (res) => {
+      let body = '';
+      res.on('data', (part) => { body += part; }).on('end', () => ok({ status: res.statusCode, body }));
+    }).on('error', fail).end();
+  });
+  assert.equal(reply.status, 200);
+  assert.match(reply.body, /Add the print layout/);
+  assert.match(reply.body, /office-pc<\/bdi> is not read/);
 });
