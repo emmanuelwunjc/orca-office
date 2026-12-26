@@ -1,5 +1,7 @@
 // The rooms of the office: the job text of each department, and the small drawings. No state.
 // A department is looked up by its name in lower case. An unknown name gets a plain shelf.
+import { coffeeSubtitle, roomJob, textOf, windowLabel } from './i18n.mjs';
+
 export const LEADS = 'Leads';
 export const NOT_SURE = 'Not sure';
 export const HUES = 9; // the tokens --color-dept-0 to --color-dept-8 in style.css
@@ -24,25 +26,7 @@ const PROPS = {
   shelf: () => rect(10, 6, 44, 32, 'wood') + path('M10 17H54M10 28H54') + rect(16, 9, 6, 8) + rect(24, 9, 6, 8, 'b') + rect(38, 20, 10, 8),
 };
 
-const JOBS = {
-  leads: 'Run the projects',
-  review: 'Check the work',
-  qa: 'Test the work',
-  build: 'Make the parts',
-  security: 'Keep it safe',
-  release: 'Ship the work',
-  cloud: 'Run the servers',
-  communication: 'Write the news',
-  intake: 'Sort new requests',
-  'not sure': 'No department yet',
-};
-
-const own = (map, name) => {
-  const key = String(name).toLowerCase();
-  return Object.hasOwn(map, key) ? map[key] : null;
-};
-
-export const job = (name) => own(JOBS, name) ?? 'Team room';
+export const job = (name, lang = 'en') => roomJob(name, lang);
 
 export function furniture(name) {
   const kind = name === LEADS ? 'table' : Object.hasOwn(PROPS, String(name).toLowerCase()) ? String(name).toLowerCase() : 'shelf';
@@ -53,18 +37,18 @@ export const plant = svg('plant', '0 0 24 32',
   path('M12 22C2 20 2 10 6 8C10 12 12 16 12 22ZM12 22C22 20 22 10 18 8C14 12 12 16 12 22ZM12 20C7 12 9 4 12 1C15 4 17 12 12 20Z', 'leaf') + path('M5 22H19L17 31H7Z', 'wood'));
 
 // The leads with nothing to do, in the Leads room. Each item is escaped HTML.
-export const quietCorner = (items) => `<ul class="corner" data-key="corner" aria-label="Quiet corner">${items.join('')}</ul>`;
+export const quietCorner = (items, lang = 'en') => `<ul class="corner" data-key="corner" aria-label="${textOf(lang).quietCorner}">${items.join('')}</ul>`;
 
 // Beside the Leads room: what was finished in the last hour. Each line is escaped HTML. `where` names the computer, or is empty.
-export const coffeeCorner = (count, lines, where = '') => '<section class="coffee" data-key="coffee" aria-label="Coffee corner">'
-  + `<header class="sign" data-key="sign"><h3>Coffee corner</h3><p>${count} done in the last hour${where}</p></header>`
+export const coffeeCorner = (count, lines, where = '', lang = 'en') => `<section class="coffee" data-key="coffee" aria-label="${textOf(lang).coffeeCorner}">`
+  + `<header class="sign" data-key="sign"><h3>${textOf(lang).coffeeCorner}</h3><p>${coffeeSubtitle(count, where, lang)}</p></header>`
   + `<ul data-key="lines">${lines.map((line, at) => `<li data-key="line:${at}">${line}</li>`).join('')}</ul></section>`;
 
 // Day from 07:00 to 19:00, local time of the data.
-export function windowPane(at) {
+export function windowPane(at, lang = 'en') {
   const hour = new Date(at).getHours();
   const day = hour >= 7 && hour < 19;
   const sky = day ? circle(32, 17, 7, 'sun') : path('M36 9A9 9 0 1 0 41 24A7 7 0 0 1 36 9Z', 'moon');
   return svg(`pane ${day ? 'day' : 'night'}`, '0 0 56 34',
-    `${rect(2, 2, 52, 30, 'sky')}${sky}${path('M28 2V32M2 17H54')}`, `role="img" aria-label="${day ? 'Day' : 'Night'}"`);
+    `${rect(2, 2, 52, 30, 'sky')}${sky}${path('M28 2V32M2 17H54')}`, `role="img" aria-label="${windowLabel(day, lang)}"`);
 }

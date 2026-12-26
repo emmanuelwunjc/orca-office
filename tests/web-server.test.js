@@ -75,9 +75,16 @@ test('each other path or method: 404', async (t) => {
 
 test('the static parts hold no data and start no read; each reply has the safety headers', async (t) => {
   const r = await rig(t);
-  const replies = [await r.get('/', {}), await r.get('/app.css', {}), await r.get('/app.js', {}), await r.get('/tie.mjs', {})];
+  const replies = [
+    await r.get('/', {}),
+    await r.get('/app.css', {}),
+    await r.get('/app.js', {}),
+    await r.get('/tie.mjs', {}),
+    await r.get('/i18n.mjs', {}),
+    await r.get('/i18n-dict.mjs', {}),
+  ];
   assert.deepEqual(replies.map((x) => [x.status, x.headers['content-type'].split(';')[0]]),
-    [[200, 'text/html'], [200, 'text/css'], [200, 'text/javascript'], [200, 'text/javascript']]);
+    [[200, 'text/html'], [200, 'text/css'], [200, 'text/javascript'], [200, 'text/javascript'], [200, 'text/javascript'], [200, 'text/javascript']]);
   assert.deepEqual(r.calls, []);
   replies.push(await r.get(), await r.get('/x'), await r.get('/data', {}));
   for (const { headers, body } of replies) {
@@ -88,8 +95,24 @@ test('the static parts hold no data and start no read; each reply has the safety
     assert.equal(headers['access-control-allow-origin'], undefined);
     assert.ok(!(JSON.stringify(headers) + body).includes(KEY));
   }
-  assert.ok(replies.slice(0, 4).every((x) => !x.body.includes('Add the print layout')));
+  assert.ok(replies.slice(0, 6).every((x) => !x.body.includes('Add the print layout')));
   assert.deepEqual(r.logs, []);
+});
+
+test('/data honors x-office-lang, defaults invalid values to en, and shares one collector run across EN and ZH', async (t) => {
+  let release;
+  const r = await rig(t, { replies: { 'worktree ps': new Promise((ok) => { release = ok; }) } });
+  const enReq = r.get('/data', { 'x-office-key': KEY, 'x-office-lang': 'en' });
+  const zhReq = r.get('/data', { 'x-office-key': KEY, 'x-office-lang': 'zh' });
+  const badReq = r.get('/data', { 'x-office-key': KEY, 'x-office-lang': 'fr' });
+  setTimeout(() => release(psReply([worktree([agent()])])), 50);
+  const [enRes, zhRes, badRes] = await Promise.all([enReq, zhReq, badReq]);
+  assert.deepEqual([enRes.status, zhRes.status, badRes.status], [200, 200, 200]);
+  assert.equal(r.calls.filter((c) => c === 'worktree ps').length, 1);
+  assert.match(enRes.body, /Waits for you \(/);
+  assert.ok(zhRes.body.includes('\u7b49\u5f85\u4f60\u5904\u7406\uff08'));
+  assert.match(badRes.body, /Waits for you \(/);
+  assert.equal((await r.get('/data?a=1', { 'x-office-key': KEY, 'x-office-lang': 'zh' })).status, 404);
 });
 
 test('ten requests at the same time cause one worktree ps run', async (t) => {
