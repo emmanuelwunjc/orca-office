@@ -24,7 +24,7 @@ function rig(replies = {}, files = { 'config.json': JSON.stringify(CONFIG) }) {
     return typeof reply === 'string' ? reply : JSON.stringify(reply);
   };
   const readText = async (path) => {
-    const name = path.replace('/home/x/.orca/office-panel/', '');
+    const name = path.replaceAll('\\', '/').replace('/home/x/.orca/office-panel/', '');
     if (!(name in files)) throw Object.assign(new Error('missing'), { code: 'ENOENT' });
     return files[name];
   };
@@ -154,7 +154,7 @@ test('config errors and progress files', async () => {
   await r.collector.settled();
 });
 
-test('the default run finds orca on PATH and reads real files', async () => {
+test('the default run finds orca on PATH and reads real files', { skip: process.platform === 'win32' }, async () => {
   const home = mkdtempSync(join(tmpdir(), 'panel-'));
   mkdirSync(join(home, '.orca/office-panel'), { recursive: true });
   writeFileSync(join(home, '.orca/office-panel/config.json'), JSON.stringify(CONFIG));
@@ -177,7 +177,7 @@ test('the default run finds orca on PATH and reads real files', async () => {
 test('source scan: one place for child_process, http and fetch each, no other host, no eval', () => {
   const root = fileURLToPath(new URL('..', import.meta.url));
   const files = ['src', 'plugin'].filter((d) => existsSync(join(root, d)))
-    .flatMap((d) => readdirSync(join(root, d), { recursive: true }).map((f) => join(d, f)))
+    .flatMap((d) => readdirSync(join(root, d), { recursive: true }).map((f) => join(d, f).replaceAll('\\', '/')))
     .filter((f) => /\.(c|m)?js$|\.html$/.test(f));
   assert.ok(files.includes('src/collect.js'));
   assert.ok(files.includes('src/web/server.js'));
@@ -193,7 +193,7 @@ test('source scan: one place for child_process, http and fetch each, no other ho
   }
 });
 
-test('a command that ignores the stop signal is killed at the time limit', async () => {
+test('a command that ignores the stop signal is killed at the time limit', { skip: process.platform === 'win32' }, async () => {
   const home = mkdtempSync(join(tmpdir(), 'panel-'));
   writeFileSync(join(home, 'orca'), "#!/bin/sh\ntrap '' TERM\nsleep 5 >/dev/null 2>&1\necho done\n");
   chmodSync(join(home, 'orca'), 0o755);

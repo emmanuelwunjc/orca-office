@@ -97,6 +97,8 @@ The data needs a key, because other accounts on your computer can reach a local 
 printf 'http://127.0.0.1:4747/#%s' "$(cat ~/.orca/office-panel/web-key)" | pbcopy
 ```
 
+On Windows, the file mode 0600 sets no access rights. The home folder permissions protect the key: the owner account, Administrators and SYSTEM. The app does not narrow those permissions.
+
 The browser keeps the key in its history and bookmarks, and browser sync can copy it to your other computers. When the server does not run, another account can listen on the port, and your bookmark then gives it the key. An open tab of the page does the same, so close it before you stop the server. For a new key, stop the server, run `rm ~/.orca/office-panel/web-key`, start the server, and make a new bookmark.
 
 ## What it reads
