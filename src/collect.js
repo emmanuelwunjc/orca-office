@@ -124,6 +124,7 @@ export function createCollector({
   const items = new Map();
   const hosts = new Map();
   const hostItems = new Map();
+  const removedHosts = new Set(); // removed computers hidden from cached bot list until next bot read
   let knownHosts = null; // computers from the last good, complete read of this computer
 
   const call = async (argv, isGood) => goodResult(await safeRun([...argv], { timeout: TIMEOUT }), isGood);
@@ -167,12 +168,28 @@ export function createCollector({
     }
   };
   const startHosts = () => {
-    for (const [name, source] of hosts) start(source, INTERVALS.agents, () => call([...PS, '--environment', name], goodPs), false);
+    for (const [name, source] of hosts) {
+      start(source, INTERVALS.agents, async () => {
+        const result = await call([...PS, '--environment', name], goodPs);
+        // If this computer was in cached unreachable, wake up the bot list and item reads right away.
+        const wasOff = Array.isArray(bots.data?.unreachable) && bots.data.unreachable.some((h) => h?.name === name);
+        if (hosts.get(name) === source && wasOff) {
+          bots.lastRun = null;
+          const map = hostItems.get(name);
+          if (map) {
+            for (const entry of map.values()) entry.source.lastRun = null;
+            startHostItems();
+          }
+        }
+        return result;
+      }, false);
+    }
   };
 
   async function loadAgents() {
     const result = await call(PS, goodPs);
     if (result.truncated === false && Array.isArray(result.hostScope?.omittedHostIds)) {
+      const hadKnown = knownHosts !== null;
       const omittedIds = new Set(result.hostScope.omittedHostIds);
       const next = new Set();
       for (const entry of Array.isArray(result.hostScope?.omittedHostSelectors) ? result.hostScope.omittedHostSelectors : []) {
@@ -180,17 +197,34 @@ export function createCollector({
         const name = parseSelector(entry?.selector);
         if (isEnv(name)) next.add(name);
       }
+      let added = false;
+      for (const name of hosts.keys()) {
+        if (!next.has(name)) { hosts.delete(name); removedHosts.add(name); }
+      }
+      for (const name of next) {
+        removedHosts.delete(name);
+        if (!hosts.has(name)) {
+          hosts.set(name, newSource());
+          if (hadKnown) added = true;
+        }
+      }
       knownHosts = next;
-      for (const name of hosts.keys()) if (!next.has(name)) hosts.delete(name);
-      for (const name of next) if (!hosts.has(name)) hosts.set(name, newSource());
       for (const host of hostItems.keys()) if (!next.has(host)) hostItems.delete(host);
       startHosts();
+      // A newly paired or re-paired computer needs a fresh bot list so its item sources are created.
+      if (added) {
+        bots.lastRun = null;
+        start(bots, INTERVALS.bots, loadBots);
+      }
     }
     return result;
   }
 
   async function loadBots() {
     const result = await call(BOTS, goodBots);
+    removedHosts.clear();
+    const unreachableNames = new Set(Array.isArray(result.unreachable)
+      ? result.unreachable.map((h) => h?.name).filter((n) => typeof n === 'string') : []);
     const localNames = new Set();
     const remoteByHost = new Map();
     for (const bot of result.bots) {
@@ -205,7 +239,11 @@ export function createCollector({
     }
     for (const name of items.keys()) if (!localNames.has(name)) items.delete(name);
     for (const name of localNames) if (!items.has(name)) items.set(name, newSource());
-    for (const host of hostItems.keys()) if (!remoteByHost.has(host)) hostItems.delete(host);
+    // Keep cached item sources for a paired computer that is only temporarily in unreachable.
+    for (const host of hostItems.keys()) {
+      const stillOff = unreachableNames.has(host) && (knownHosts === null || knownHosts.has(host));
+      if (!remoteByHost.has(host) && !stillOff) hostItems.delete(host);
+    }
     for (const [host, botMap] of remoteByHost) {
       if (!hostItems.has(host)) hostItems.set(host, new Map());
       const cur = hostItems.get(host);
@@ -218,6 +256,21 @@ export function createCollector({
     startItems(); // inside this job, so settled() also waits for local item reads
     startHostItems(); // background only: settled() never waits for remote item reads
     return result;
+  }
+
+  function snapshotBots() {
+    const snap = snapshot(bots);
+    if (!removedHosts.size || !snap.data) return snap;
+    return {
+      ...snap,
+      data: {
+        ...snap.data,
+        bots: snap.data.bots.filter((b) => !removedHosts.has(b?.server?.name)),
+        ...(Array.isArray(snap.data.unreachable)
+          ? { unreachable: snap.data.unreachable.filter((h) => !removedHosts.has(h?.name)) }
+          : {}),
+      },
+    };
   }
 
   async function read() {
@@ -233,7 +286,7 @@ export function createCollector({
     return {
       config,
       agents: snapshot(agents),
-      bots: snapshot(bots),
+      bots: snapshotBots(),
       items: Object.fromEntries([...items].map(([name, source]) => [name, snapshot(source)])),
       hosts: Object.fromEntries([...hosts].map(([name, source]) => [name, snapshot(source)])),
       hostItems: Object.fromEntries([...hostItems].map(([host, map]) => [

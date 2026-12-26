@@ -92,6 +92,7 @@ function footerLines(sources) {
     .map((s) => {
       if (s.name.startsWith('host:')) {
         const name = s.name === 'host:name not known' ? 'A computer' : s.name.slice(5);
+        if (s.note === 'off' && s.lastGoodAt !== null) return `${name} is off. Old data, from ${clock(s.lastGoodAt)}.`;
         if (s.note === 'off' || s.note === 'not read') return `${name} is ${s.note}. Its agents are not shown.`;
         const words = s.note === 'old' ? `Old data, from ${clock(s.lastGoodAt)}` : s.note;
         return `${name}: ${words}`;

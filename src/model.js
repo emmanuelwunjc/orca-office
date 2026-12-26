@@ -1,12 +1,10 @@
 // Pure function: raw data, config and time give the panel model.
-import { INTERVALS, parseSelector } from './collect.js';
+import { deskKey, paneId, readSources, sessionId } from './sources.js';
 
 const MINUTE = 60000;
 const DAY = 24 * 60 * MINUTE;
 const WAIT_MS = MINUTE;
 const RANK = ['red', 'yellow', 'gray', 'green'];
-const STATES = ['working', 'waiting', 'blocked', 'done'];
-const ITEM_STATES = ['needs_you', 'in_progress'];
 const LINE_BREAK = /[\r\n\u2028\u2029]/;
 const CARD_TEXT = 160; // characters
 const FINISHED = 60 * MINUTE; // the coffee corner
@@ -19,44 +17,9 @@ const waits = (agent) => agent.state === 'waiting' || agent.state === 'blocked';
 const list = (v) => (Array.isArray(v) ? v : []);
 // A value that is not a string is never a key: it must not stop the full page.
 const own = (map, key) => (map && typeof key === 'string' && Object.hasOwn(map, key) ? map[key] : undefined);
-const botId = (host, name) => (text(name) ? JSON.stringify([host ?? null, name]) : null);
-const paneId = (host, key) => (text(key) ? JSON.stringify([host ?? null, key]) : null);
-const sessionId = (host, id) => (text(id) ? JSON.stringify([host ?? null, id]) : null);
-const deskKey = (host, agent) => {
-  const id = text(agent.orcaSessionId) ?? text(agent.paneKey);
-  return id ? (host === null ? id : `host:${encodeURIComponent(host)}:${id}`) : null;
-};
-
-// "--environment Name" gives "Name". An id is never shown.
-const computerName = (ps, id) => {
-  const selector = list(ps.hostScope?.omittedHostSelectors).find((s) => s?.hostId === id)?.selector;
-  return parseSelector(selector) ?? 'name not known';
-};
 
 // Minutes from `then` to `now`, or null when not known.
 const minutesSince = (then, now) => (time(then) === null || then > now ? null : Math.floor((now - then) / MINUTE));
-
-function sourceRow(name, source, interval, now, complete) {
-  const { lastGoodAt, failed } = source;
-  const age = now - lastGoodAt;
-  const old = lastGoodAt !== null && (failed || age < 0 || age > 3 * interval);
-  const note = lastGoodAt === null ? 'not read' : old ? 'old' : complete ? null : 'list not complete';
-  return { name, ok: lastGoodAt !== null && !old, lastGoodAt, note };
-}
-
-function hostEntry(name, source, now, isOff) {
-  const { lastGoodAt, failed, data } = source ?? { lastGoodAt: null, failed: false, data: null };
-  const age = now - lastGoodAt;
-  const old = lastGoodAt !== null && (failed || age < 0 || age > 3 * INTERVALS.agents);
-  const cut = data !== null && data.truncated !== false;
-  const isCurrent = lastGoodAt !== null && !old;
-  const isRead = isCurrent && !cut;
-  const worktrees = list(data?.worktrees);
-  const unknown = worktrees.some((w) => w.agents.some((a) => !STATES.includes(a.state)));
-  const note = isRead ? (unknown ? 'list not complete' : null)
-    : isOff ? 'off' : lastGoodAt === null ? 'not read' : old ? 'old' : 'list not complete';
-  return { name, isCurrent, isRead, unknown, worktrees, row: { name: `host:${name}`, ok: isRead, lastGoodAt, note } };
-}
 
 const mapped = (config, name) => (text(name) ? own(config.projects, name) ?? name : null);
 const projectOf = (config, worktree) => mapped(config, worktree.botHome === true ? worktree.bot : worktree.repo);
@@ -195,6 +158,7 @@ function projectRow(config, entry, content, now) {
   } catch {
     // No usable file: the row says "not known".
   }
+  // The file names the project. Else the config does.
   const name = text(file?.project) ?? mapped(config, entry) ?? entry;
   const unknown = { name, known: false, state: null, done: null, total: null, unit: null, goal: null, updatedAt: null, old: null };
   const updatedAt = Date.parse(file?.updatedAt);
@@ -213,59 +177,10 @@ export function buildModel(raw, rawConfig, nowMs) {
   const error = rawConfig?.error ?? null;
   const config = error ? {} : rawConfig;
   const quietMs = (config.quiet_minutes ?? 20) * MINUTE;
-
-  const ps = raw.agents.data ?? {};
-  const omitted = list(ps.hostScope?.omittedHostIds);
-  // Each entry is a computer: { name }.
-  const unreachable = list(raw.bots.data?.unreachable).map((host) => text(host?.name) ?? 'name not known');
-  const unreachableSet = new Set(unreachable);
-  // A reply that does not say it is complete is not complete.
-  const psCut = raw.agents.data !== null && (ps.truncated !== false || !Array.isArray(ps.hostScope?.omittedHostIds));
-  const botsCut = raw.bots.data !== null && !Array.isArray(raw.bots.data.unreachable);
-
-  const rawHosts = raw.hosts ?? {};
-  const hostNames = [...new Set([...omitted.map((id) => computerName(ps, id)), ...unreachable, ...Object.keys(rawHosts)])];
-  const hostEntries = hostNames.map((name) => hostEntry(name, own(rawHosts, name), nowMs, unreachableSet.has(name)));
-  const unreadHosts = new Set(hostEntries.filter((h) => !h.isRead).map((h) => h.name));
-
-  const itemEntry = (host, bot, source) => {
-    const data = list(source.data);
-    const label = host === null ? `items:${bot}` : `items:${host}:${bot}`;
-    return { host, bot, id: botId(host, bot), data, row: sourceRow(label, source, INTERVALS.items, nowMs, data.every((i) => ITEM_STATES.includes(i.status))) };
-  };
-  const localItemSources = Object.entries(raw.items ?? {}).map(([bot, source]) => itemEntry(null, bot, source));
-  const remoteItemSources = Object.entries(raw.hostItems ?? {}).flatMap(([host, map]) => (
-    Object.entries(map ?? {}).map(([bot, source]) => itemEntry(host, bot, source))
-  ));
-  const allItemSources = [...localItemSources, ...remoteItemSources];
-  const itemByBot = new Map(allItemSources.map((s) => [s.id, s]));
-  const items = allItemSources.flatMap((s) => s.data.map((item) => ({ ...item, bot: s.bot, host: s.host, botId: s.id })));
-
-  const localWorktrees = list(ps.worktrees);
-  const localUnknown = localWorktrees.some((w) => w.agents.some((a) => !STATES.includes(a.state)));
-  const unknownState = localUnknown || hostEntries.some((h) => h.unknown);
-  const agentsSource = sourceRow('agents', raw.agents, INTERVALS.agents, nowMs, !psCut && !localUnknown);
-  const botsSource = sourceRow('bots', raw.bots, INTERVALS.bots, nowMs, !botsCut);
-  const botsComplete = botsSource.ok && !botsCut;
-
-  const botEntries = list(raw.bots.data?.bots).map((b) => {
-    const host = (b?.server ?? null) === null ? null : (text(b.server?.name) ?? 'name not known');
-    return { name: b.name, host, id: botId(host, b.name) };
-  });
-  const listedBots = new Set(botEntries.map((b) => b.id).filter(Boolean));
-  const ownerOf = (host, worktree) => {
-    const name = text(worktree.bot);
-    if (!name) return null;
-    if (host === null || worktree.botHome === true) return botId(host, name);
-    const remote = botId(host, name);
-    if (listedBots.has(remote)) return remote;
-    return botsComplete && !unreachableSet.has(host) ? botId(null, name) : remote;
-  };
-
-  const allWorktrees = [
-    ...localWorktrees.map((worktree) => ({ host: null, worktree, sourceOk: agentsSource.ok })),
-    ...hostEntries.flatMap((h) => h.worktrees.map((worktree) => ({ host: h.name, worktree, sourceOk: h.isCurrent }))),
-  ];
+  const {
+    agentsSource, botsSource, psCut, botsComplete, hostEntries, unreadHosts, staleUnreachable,
+    allItemSources, itemByBot, items, botEntries, ownerOf, allWorktrees, unknownState, readTimes,
+  } = readSources(raw, nowMs);
 
   // Old item data is never shown as the work of a bot home chat.
   const fresh = new Set(allItemSources.filter((s) => s.row.ok).map((s) => s.id));
@@ -305,7 +220,7 @@ export function buildModel(raw, rawConfig, nowMs) {
         openItems: null,
         host,
       };
-      return { agent, department, desk, bot: worktree.bot, host, ownerId, home: worktree.botHome === true };
+      return { agent, department, desk, host, ownerId, home: worktree.botHome === true };
     });
   });
 
@@ -330,13 +245,15 @@ export function buildModel(raw, rawConfig, nowMs) {
     name: `progress:${p.name}`, ok: p.known, lastGoodAt: p.known ? nowMs : null, note: p.known ? null : 'not read',
   }));
 
-  // "Data from HH:MM" uses only this computer's reads.
-  const readTimes = [agentsSource, ...localItemSources.map((s) => s.row)].map((s) => s.lastGoodAt).filter((at) => at !== null);
   const thisComplete = !error && agentsSource.ok && !psCut;
   const departmentsComplete = thisComplete && unreadHosts.size === 0;
+  // Counts and corners need the full list of the agents of this computer, and of the bots.
   const counted = thisComplete && botsComplete;
+  // A computer is not read: the counts and the corner are for this computer only, and the page says so.
   const partial = counted && unreadHosts.size > 0;
+  // A bot of this computer has no `server`. A bot of a computer that is not read is never quiet.
   const here = (b) => !partial || b.host === null;
+  // The number of items of a bot, or null when its item list is not read, not complete or old.
   const openItems = (id) => {
     const info = id && itemByBot.get(id);
     return info?.row.ok && info.row.note === null ? info.data.length : null;
@@ -373,7 +290,8 @@ export function buildModel(raw, rawConfig, nowMs) {
   return {
     error,
     readAt: readTimes.length ? Math.min(...readTimes) : null,
-    waitingComplete: departmentsComplete && !unknownState && botsComplete && itemRows.every((s) => s.ok && s.note === null),
+    waitingComplete: departmentsComplete && !unknownState && !staleUnreachable && botsComplete
+      && itemRows.every((s) => s.ok && s.note === null),
     departmentsComplete,
     ticketPrefixes: config.ticketPrefixes ?? [], // title codes that the web page moves to the small line
     waiting,
