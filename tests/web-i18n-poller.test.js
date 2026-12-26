@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createLangPoller, line } from '../src/web/client.js';
+import { readLang, writeLang } from '../src/web/i18n.mjs';
 import { NOW } from './fixtures/make.js';
 
 const ZH = {
@@ -149,4 +150,34 @@ test('createLangPoller fires queued refetch when stale in-flight request fails a
   assert.deepEqual(frags2, []);
   assert.equal(banners.at(-1).lang, 'zh');
   assert.equal(banners.at(-1).state.failure, 'error');
+});
+
+test('blocked globalThis.localStorage getter falls back to in-memory language without throwing', () => {
+  const original = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  Object.defineProperty(globalThis, 'localStorage', {
+    configurable: true,
+    get() { throw new Error('SecurityError: blocked'); },
+  });
+  try {
+    assert.equal(readLang(), 'en');
+    assert.equal(writeLang('zh'), false);
+    const bare = createLangPoller({});
+    assert.equal(bare.lang, 'en');
+    bare.toggle();
+    assert.equal(bare.lang, 'zh');
+    const headers = [];
+    const poller = createLangPoller({
+      fetchData: async (h) => {
+        headers.push(h);
+        return { ok: true, status: 200, headers: { get: () => 'ok' }, text: async () => '' };
+      },
+    });
+    assert.equal(poller.lang, 'en');
+    poller.toggle();
+    assert.equal(poller.lang, 'zh');
+    assert.equal(headers.at(-1)['x-office-lang'], 'zh');
+  } finally {
+    if (original) Object.defineProperty(globalThis, 'localStorage', original);
+    else delete globalThis.localStorage;
+  }
 });

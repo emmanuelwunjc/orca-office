@@ -12,19 +12,21 @@ export function normalizeLang(value) {
 
 export const textOf = (lang) => DICT[normalizeLang(lang)];
 
-export function readLang(storage = globalThis.localStorage) {
+export function readLang(storage) {
   try {
-    return normalizeLang(storage?.getItem?.(LANG_KEY));
+    const store = storage === undefined ? globalThis.localStorage : storage;
+    return normalizeLang(store?.getItem?.(LANG_KEY));
   } catch {
     return 'en';
   }
 }
 
-export function writeLang(lang, storage = globalThis.localStorage) {
+export function writeLang(lang, storage) {
   const code = normalizeLang(lang);
   try {
-    if (!storage?.setItem) return false;
-    storage.setItem(LANG_KEY, code);
+    const store = storage === undefined ? globalThis.localStorage : storage;
+    if (!store?.setItem) return false;
+    store.setItem(LANG_KEY, code);
     return true;
   } catch {
     return false;
