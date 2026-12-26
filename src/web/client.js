@@ -1,28 +1,11 @@
 // The browser part. It reads /data with the key, updates the data parts in place, and shows the card.
 import { places, route, sides } from './tie.mjs';
+import { applyShell, bannerLine, normalizeLang, readLang, writeLang } from './i18n.mjs';
 
 export const TIME_LIMIT = 30000;
-const WORDS = {
-  refused: 'Open your bookmark with the key.',
-  unreached: 'The server does not answer.',
-  error: 'The server gave an error.',
-  agents: 'The agent read failed.',
-};
-
-const clock = (ms) => new Date(ms).toTimeString().slice(0, 5); // local HH:MM
-const day = (ms) => new Date(ms).toDateString();
-const when = (ms, now) => (day(ms) === day(now) ? clock(ms) : `${day(ms).slice(4)}, ${clock(ms)}`);
 
 // The line at the top, or null when the page is current. `every` is the poll interval.
-export function line({ answeredAt, dataAt, failure }, now, every) {
-  if (failure === null && answeredAt === null) return 'Reading.';
-  // The page has its own age limit: after sleep, old desks must not look current.
-  const old = answeredAt !== null && (now < answeredAt || now - answeredAt >= 3 * every);
-  if (failure === null && !old) return null;
-  const what = failure === null ? 'No new answer from the server.' : WORDS[failure];
-  if (dataAt) return `${what} Last good data: ${when(dataAt, now)}.`;
-  return failure === 'refused' ? what : `${what} No data yet.`;
-}
+export const line = (state, now, every, lang = 'en') => bannerLine(state, now, every, lang);
 
 // The state after a request with no reply. The first build of the data can need more than one
 // time limit, so the first limit before the first answer keeps "Reading.".
@@ -37,17 +20,74 @@ export function send(hash) {
   return /^[\x21-\x7e]+$/.test(key) ? { 'x-office-key': key } : {};
 }
 
+// Pure poll and language toggle controller. Keeps in-flight replies aligned with the active language.
+export function createLangPoller(opts = {}) {
+  const {
+    initialLang, read = readLang, write = writeLang, getHash = () => '', fetchData,
+    onShell = () => {}, onFragment = () => null, onBanner = () => {},
+    isVisible = () => true, now = Date.now, schedule = () => null, clear = () => {}, every = 0,
+  } = opts;
+  let lang = initialLang !== undefined ? normalizeLang(initialLang) : read();
+  let state = { answeredAt: null, dataAt: null, failure: null };
+  let busy = false;
+  let refetch = false;
+  let timer;
+
+  const paint = () => onBanner(state, lang);
+  onShell(lang);
+  paint();
+
+  const poll = async () => {
+    if (busy || !isVisible()) return;
+    busy = true;
+    refetch = false;
+    clear(timer);
+    const reqLang = lang;
+    let stale = false;
+    try {
+      const reply = await fetchData({ ...send(getHash()), 'x-office-lang': reqLang });
+      if (reqLang !== lang) stale = true;
+      else if (!reply.ok) state = { ...state, failure: reply.status === 403 ? 'refused' : 'error' };
+      else {
+        const html = await reply.text();
+        if (reqLang !== lang) stale = true;
+        else {
+          const dataAt = onFragment(html);
+          const failure = reply.headers?.get?.('x-office-agents') === 'failed' ? 'agents' : null;
+          state = { answeredAt: now(), dataAt: dataAt ?? state.dataAt, failure };
+        }
+      }
+    } catch (error) {
+      if (reqLang !== lang) stale = true;
+      else state = noReply(state, error);
+    } finally {
+      busy = false;
+      paint();
+      if (refetch || stale) { refetch = false; poll(); }
+      else if (every > 0) timer = schedule(poll, every);
+    }
+  };
+
+  const toggle = () => {
+    lang = lang === 'zh' ? 'en' : 'zh';
+    write(lang);
+    onShell(lang);
+    paint();
+    if (busy) refetch = true;
+    else poll();
+  };
+
+  return { get lang() { return lang; }, get state() { return state; }, toggle, poll, paint };
+}
+
 if (typeof document !== 'undefined') {
   const app = document.getElementById('app');
   const banner = document.getElementById('line');
   const every = Number(app.dataset.every);
   const sources = new WeakMap(); // the HTML each node came from. The live node can differ (selected desk)
   const opener = new WeakMap(); // the desk that each card was opened from
-  let state = { answeredAt: null, dataAt: null, failure: null };
   let picked = history.state?.desk; // the selected desk
   let refocus = picked; // after a reload, the selected desk gets the focus one time
-  let busy = false;
-  let timer;
 
   const desks = () => [...app.querySelectorAll('.desk')];
 
@@ -226,34 +266,24 @@ if (typeof document !== 'undefined') {
     return Number(head.dataset.at) || null;
   };
 
-  const paint = () => {
-    const text = line(state, Date.now(), every);
-    if (banner.textContent !== (text ?? '')) banner.textContent = text ?? '';
-    banner.hidden = text === null;
-    app.toggleAttribute('data-old', text !== null);
-  };
+  const controller = createLangPoller({
+    getHash: () => location.hash,
+    isVisible: () => document.visibilityState === 'visible',
+    schedule: setTimeout,
+    clear: clearTimeout,
+    every,
+    onShell: (lang) => applyShell(document, lang),
+    onFragment: show,
+    onBanner: (state, lang) => {
+      const text = line(state, Date.now(), every, lang);
+      if (banner.textContent !== (text ?? '')) banner.textContent = text ?? '';
+      banner.hidden = text === null;
+      app.toggleAttribute('data-old', text !== null);
+    },
+    fetchData: (headers) => fetch('/data', { headers, cache: 'no-store', signal: AbortSignal.timeout(TIME_LIMIT) }),
+  });
 
-  const poll = async () => {
-    if (busy || document.visibilityState !== 'visible') return;
-    busy = true;
-    clearTimeout(timer);
-    try {
-      const reply = await fetch('/data', { headers: send(location.hash), cache: 'no-store', signal: AbortSignal.timeout(TIME_LIMIT) });
-      if (!reply.ok) {
-        state = { ...state, failure: reply.status === 403 ? 'refused' : 'error' };
-      } else {
-        const dataAt = show(await reply.text());
-        const failure = reply.headers.get('x-office-agents') === 'failed' ? 'agents' : null;
-        state = { answeredAt: Date.now(), dataAt: dataAt ?? state.dataAt, failure };
-      }
-    } catch (error) {
-      state = noReply(state, error);
-    } finally {
-      busy = false;
-      paint();
-      timer = setTimeout(poll, every);
-    }
-  };
+  document.getElementById('lang-toggle')?.addEventListener('click', () => controller.toggle());
 
   app.addEventListener('click', (event) => {
     if (event.target.closest('.close')) return close();
@@ -291,8 +321,8 @@ if (typeof document !== 'undefined') {
   // A scroll inside the card moves nothing on the page.
   document.addEventListener('scroll', (event) => { if (!event.target.closest?.('.card')) soon(); }, { capture: true, passive: true });
   window.addEventListener('resize', soon);
-  document.addEventListener('visibilitychange', () => { paint(); poll(); });
-  window.addEventListener('hashchange', poll);
-  setInterval(paint, every / 4);
-  poll();
+  document.addEventListener('visibilitychange', () => { controller.paint(); controller.poll(); });
+  window.addEventListener('hashchange', controller.poll);
+  setInterval(controller.paint, every / 4);
+  controller.poll();
 }
