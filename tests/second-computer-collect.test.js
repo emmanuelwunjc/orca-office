@@ -1,32 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createCollector, guard, parseSelector } from '../src/collect.js';
+import { guard, parseSelector } from '../src/collect.js';
 import { buildModel } from '../src/model.js';
 import { page } from '../src/web/page.js';
 import { NOW, CONFIG, OTHER, NOT_READ, PAIRED_BOT, OTHER_PS, psReply, botsReply, itemsReply, agent, worktree, item } from './fixtures/make.js';
-
-const PS = 'orca worktree ps --limit 2000 --json';
-const BOTS = 'orca bot list --json';
-const ITEMS = (bot) => `orca bot item list --bot ${bot} --status needs-you,in-progress --limit 100 --json`;
-const plain = (text) => text.replace(/<\/?bdi>/g, '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ');
-const flush = () => new Promise((ok) => setTimeout(ok, 20));
-
-function rig(replies = {}) {
-  const calls = [];
-  const clock = { at: NOW };
-  const all = { [PS]: psReply([worktree([agent()])]), [BOTS]: botsReply(), [ITEMS('Keeper')]: itemsReply([item()]), ...replies };
-  const run = async (argv, opts) => {
-    calls.push({ argv, opts });
-    let reply = all[argv.join(' ')];
-    if (typeof reply === 'function') reply = await reply();
-    if (reply instanceof Error) throw reply;
-    return typeof reply === 'string' ? reply : JSON.stringify(reply);
-  };
-  const readText = async (path) => (path.endsWith('config.json') ? JSON.stringify(CONFIG) : Promise.reject(Object.assign(new Error('missing'), { code: 'ENOENT' })));
-  const collector = createCollector({ run, readText, now: () => clock.at, home: '/home/x' });
-  const cycle = async () => { await collector.read(); await collector.settled(); return collector.read(); };
-  return { collector, calls, clock, all, cycle, lines: () => calls.map((c) => c.argv.join(' ')) };
-}
+import { PS, BOTS, ITEMS, plain, flush, rig } from './fixtures/rig.js';
 
 test('guard allows only the three --environment forms and refuses all others', async () => {
   const seen = [];
@@ -229,8 +207,9 @@ test('off then on again: waiting items stay while off, never report a false exac
   r.clock.at = NOW + 620000;
   await r.cycle();
   await flush();
-  // Even before the triggered bot list refresh runs, the page must never report an exact 0.
+  // The wake-up bot list read ended in this cycle: the count is exact and the waiting row is there.
   const midWake = buildModel(await r.collector.read(), CONFIG, r.clock.at);
+  assert.equal(midWake.waitingComplete, true);
   assert.ok(midWake.waiting.length >= 1, 'waiting row never vanishes on wake');
   await r.cycle();
   await flush();
@@ -318,4 +297,53 @@ test('server starts with second computer off: wake keeps "or more" until refresh
   const ready = buildModel(await r.collector.read(), CONFIG, r.clock.at);
   assert.equal(ready.waitingComplete, true);
   assert.deepEqual(ready.waiting.map((w) => w.text), ['Started off ask']);
+});
+
+test('a computer that answers while the bot list calls it unreachable gets one new bot list read, then waits 600 s', async () => {
+  const r = rig({
+    [PS]: psReply([worktree([agent()])], NOT_READ),
+    [`${PS} --environment ${OTHER}`]: OTHER_PS,
+    [BOTS]: botsReply(['Keeper'], [{ name: OTHER }]),
+  });
+  const botReads = () => r.lines().filter((line) => line === BOTS).length;
+  for (let poll = 0; poll < 5; poll += 1) {
+    r.clock.at = NOW + poll * 16000;
+    await r.cycle();
+    await flush();
+  }
+  assert.equal(botReads(), 2, 'the first read and one wake-up read');
+  r.clock.at = NOW + 700000;
+  await r.cycle();
+  assert.equal(botReads(), 3, 'the normal interval still applies');
+});
+
+test('a bot list read that ends after a computer is removed does not bring back its "is off" line', async () => {
+  let finishLate;
+  let botReads = 0;
+  const off = botsReply(['Keeper'], [{ name: OTHER }]);
+  const r = rig({
+    [PS]: psReply([worktree([agent()])], NOT_READ),
+    [`${PS} --environment ${OTHER}`]: new Error('remote_runtime_unavailable'),
+    [BOTS]: () => (++botReads === 1 ? off : new Promise((ok) => { finishLate = () => ok(off); })),
+    [ITEMS('Keeper')]: itemsReply([]),
+  });
+  await r.cycle();
+  await flush();
+  r.clock.at = NOW + 601000;
+  await r.collector.read(); // starts a slow bot list read
+  r.all[PS] = psReply([worktree([agent()])]);
+  r.clock.at = NOW + 617000;
+  await r.collector.read(); // removes the computer
+  await flush();
+  r.clock.at = NOW + 618000;
+  finishLate();
+  await flush();
+  const after = buildModel(await r.collector.read(), CONFIG, r.clock.at);
+  assert.deepEqual([after.waitingComplete, after.partial], [true, false]);
+  assert.doesNotMatch(plain(page.fragment(after)), /office-pc/);
+
+  r.all[PS] = psReply([worktree([agent()])], { truncated: true });
+  r.clock.at = NOW + 634000;
+  const cut = buildModel(await r.cycle(), CONFIG, r.clock.at);
+  assert.doesNotMatch(plain(page.fragment(cut)), /office-pc/, 'a cut local read does not bring the computer back');
 });

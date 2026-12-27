@@ -124,7 +124,6 @@ export function createCollector({
   const items = new Map();
   const hosts = new Map();
   const hostItems = new Map();
-  const removedHosts = new Set(); // removed computers hidden from cached bot list until next bot read
   let knownHosts = null; // computers from the last good, complete read of this computer
 
   const call = async (argv, isGood) => goodResult(await safeRun([...argv], { timeout: TIMEOUT }), isGood);
@@ -171,9 +170,12 @@ export function createCollector({
     for (const [name, source] of hosts) {
       start(source, INTERVALS.agents, async () => {
         const result = await call([...PS, '--environment', name], goodPs);
-        // If this computer was in cached unreachable, wake up the bot list and item reads right away.
-        const wasOff = Array.isArray(bots.data?.unreachable) && bots.data.unreachable.some((h) => h?.name === name);
-        if (hosts.get(name) === source && wasOff) {
+        // A computer that answers while the cached bot list calls it "unreachable" wakes the bot list and item reads,
+        // one time. If the new bot list says the same, the next read waits its normal time.
+        const off = Array.isArray(bots.data?.unreachable) && bots.data.unreachable.some((h) => h?.name === name);
+        const wake = off && (source.failed || !source.wasOff);
+        source.wasOff = off;
+        if (hosts.get(name) === source && wake) {
           bots.lastRun = null;
           const map = hostItems.get(name);
           if (map) {
@@ -199,12 +201,12 @@ export function createCollector({
       }
       let added = false;
       for (const name of hosts.keys()) {
-        if (!next.has(name)) { hosts.delete(name); removedHosts.add(name); }
+        if (!next.has(name)) hosts.delete(name);
       }
       for (const name of next) {
-        removedHosts.delete(name);
         if (!hosts.has(name)) {
-          hosts.set(name, newSource());
+          // A computer that is paired later has no bots in the cached bot list until a new read of that list.
+          hosts.set(name, { ...newSource(), listed: !hadKnown });
           if (hadKnown) added = true;
         }
       }
@@ -221,8 +223,9 @@ export function createCollector({
   }
 
   async function loadBots() {
+    const asked = [...hosts.values()]; // the computers that were paired when this read started
     const result = await call(BOTS, goodBots);
-    removedHosts.clear();
+    for (const source of asked) source.listed = true;
     const unreachableNames = new Set(Array.isArray(result.unreachable)
       ? result.unreachable.map((h) => h?.name).filter((n) => typeof n === 'string') : []);
     const localNames = new Set();
@@ -258,21 +261,6 @@ export function createCollector({
     return result;
   }
 
-  function snapshotBots() {
-    const snap = snapshot(bots);
-    if (!removedHosts.size || !snap.data) return snap;
-    return {
-      ...snap,
-      data: {
-        ...snap.data,
-        bots: snap.data.bots.filter((b) => !removedHosts.has(b?.server?.name)),
-        ...(Array.isArray(snap.data.unreachable)
-          ? { unreachable: snap.data.unreachable.filter((h) => !removedHosts.has(h?.name)) }
-          : {}),
-      },
-    };
-  }
-
   async function read() {
     const config = await readConfig(readText, dir);
     const progress = Object.fromEntries(await Promise.all((config.progress ?? []).map(async (name) => [
@@ -286,9 +274,10 @@ export function createCollector({
     return {
       config,
       agents: snapshot(agents),
-      bots: snapshotBots(),
+      bots: snapshot(bots),
+      paired: knownHosts,
       items: Object.fromEntries([...items].map(([name, source]) => [name, snapshot(source)])),
-      hosts: Object.fromEntries([...hosts].map(([name, source]) => [name, snapshot(source)])),
+      hosts: Object.fromEntries([...hosts].map(([name, source]) => [name, { ...snapshot(source), listed: source.listed }])),
       hostItems: Object.fromEntries([...hostItems].map(([host, map]) => [
         host,
         Object.fromEntries([...map].map(([name, { source }]) => [name, snapshot(source)])),

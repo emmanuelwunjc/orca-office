@@ -178,7 +178,7 @@ export function buildModel(raw, rawConfig, nowMs) {
   const config = error ? {} : rawConfig;
   const quietMs = (config.quiet_minutes ?? 20) * MINUTE;
   const {
-    agentsSource, botsSource, psCut, botsComplete, hostEntries, unreadHosts, staleUnreachable,
+    agentsSource, botsSource, psCut, botsComplete, hostEntries, unreadHosts, botsBehind,
     allItemSources, itemByBot, items, botEntries, ownerOf, allWorktrees, unknownState, readTimes,
   } = readSources(raw, nowMs);
 
@@ -290,7 +290,7 @@ export function buildModel(raw, rawConfig, nowMs) {
   return {
     error,
     readAt: readTimes.length ? Math.min(...readTimes) : null,
-    waitingComplete: departmentsComplete && !unknownState && !staleUnreachable && botsComplete
+    waitingComplete: departmentsComplete && !unknownState && !botsBehind && botsComplete
       && itemRows.every((s) => s.ok && s.note === null),
     departmentsComplete,
     ticketPrefixes: config.ticketPrefixes ?? [], // title codes that the web page moves to the small line
