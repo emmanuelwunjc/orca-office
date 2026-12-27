@@ -17,10 +17,10 @@ test('the key is made one time, with its folder, mode 0600', async () => {
   const key = await readKey(home);
   assert.match(key, /^[0-9a-f]{64}$/);
   assert.equal(readFileSync(file(home), 'utf8'), key);
-  assert.equal(mode(home), 0o600);
+  if (process.platform !== 'win32') assert.equal(mode(home), 0o600);
   chmodSync(file(home), 0o644);
   assert.equal(await readKey(home), key);
-  assert.equal(mode(home), 0o600);
+  if (process.platform !== 'win32') assert.equal(mode(home), 0o600);
   assert.notEqual(await readKey(newHome()), key);
 });
 
@@ -40,7 +40,7 @@ test('main.js on a busy port writes one line, no key, and exits with an error co
   t.after(() => busy.close());
   const home = newHome();
   const child = spawn(process.execPath, [fileURLToPath(new URL('../src/web/main.js', import.meta.url))],
-    { env: { HOME: home, PATH: '/usr/bin:/bin', OFFICE_PORT: String(busy.address().port) }, timeout: 10000 });
+    { env: { HOME: home, USERPROFILE: home, PATH: '/usr/bin:/bin', OFFICE_PORT: String(busy.address().port) }, timeout: 10000 });
   let out = '';
   for (const stream of [child.stdout, child.stderr]) stream.on('data', (part) => { out += part; });
   const code = await new Promise((ok) => child.on('close', ok));
