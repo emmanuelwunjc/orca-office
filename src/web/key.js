@@ -1,4 +1,4 @@
-// The private key of the web page: one file. On POSIX systems only this login account can read it. On Windows, mode 0600 sets no access rights there; the home folder ACL protects the key.
+// The private key of the web page: one file. On POSIX systems only this login account can read it. On Windows, mode 0600 sets no access rights. The home folder ACL protects the key.
 import { randomBytes } from 'node:crypto';
 import { chmod, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';

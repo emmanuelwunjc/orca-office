@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import activate from '../plugin/worker.js';
 import { next, START } from '../plugin/panel.js';
-import { NOW, CONFIG, raw, agent, worktree } from './fixtures/make.js';
+import { NOW, CONFIG, OTHER, NOT_READ, OTHER_PS, raw, psReply, botsReply, itemsReply, agent, worktree } from './fixtures/make.js';
+import { PS, BOTS, ITEMS, flush, rig } from './fixtures/rig.js';
 
 // A fake `orca` object and a fake collector: no command runs.
 function worker(read) {
@@ -25,6 +26,31 @@ test('panel.read returns { html, css } and keeps one collector', async () => {
 test('an error keeps a plain message', async () => {
   const w = worker(async () => { throw new Error('ENOENT /home/x/secret'); });
   await assert.rejects(w.read(), { message: 'The panel cannot read the data.' });
+});
+
+test('a panel refresh during the bot list read of a newly paired computer does not show an exact count', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: NOW });
+  let finishBots;
+  const r = rig({ [`${PS} --environment ${OTHER}`]: OTHER_PS, [ITEMS('Keeper')]: itemsReply([]) });
+  const w = worker(r.collector.read);
+  await w.read();
+  await r.collector.settled();
+  assert.match((await w.read()).html, /Waits for you \(0\)/);
+
+  r.all[PS] = psReply([worktree([agent()])], NOT_READ);
+  r.all[BOTS] = () => new Promise((ok) => { finishBots = () => ok(botsReply()); });
+  t.mock.timers.setTime(NOW + 16000);
+  r.clock.at = NOW + 16000;
+  await w.read(); // starts the read that finds the new computer
+  await flush();
+  const during = (await w.read()).html;
+  assert.equal(typeof finishBots, 'function', 'the bot list read is in flight');
+  assert.doesNotMatch(during, /Waits for you \(0\)/);
+  assert.match(during, /Some data was not read/);
+
+  finishBots(); // the new computer has no bots
+  await r.collector.settled();
+  assert.match((await w.read()).html, /Waits for you \(0\)/);
 });
 
 const run = (events) => events.reduce((out, [reply, at = NOW]) => next(out.state, reply, at), { state: START });

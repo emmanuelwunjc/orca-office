@@ -2,7 +2,7 @@
 // Keeps multi-host source status ("off", "not read", "old", "list not complete") and bot ownership in one place.
 import { INTERVALS, parseSelector } from './collect.js';
 
-export const STATES = ['working', 'waiting', 'blocked', 'done'];
+const STATES = ['working', 'waiting', 'blocked', 'done'];
 const ITEM_STATES = ['needs_you', 'in_progress'];
 
 const text = (v) => (typeof v === 'string' && v.trim() !== '' ? v : null);
@@ -10,7 +10,7 @@ const list = (v) => (Array.isArray(v) ? v : []);
 // A value that is not a string is never a key: it must not stop the full page.
 const own = (map, key) => (map && typeof key === 'string' && Object.hasOwn(map, key) ? map[key] : undefined);
 
-export const botId = (host, name) => (text(name) ? JSON.stringify([host ?? null, name]) : null);
+const botId = (host, name) => (text(name) ? JSON.stringify([host ?? null, name]) : null);
 export const paneId = (host, key) => (text(key) ? JSON.stringify([host ?? null, key]) : null);
 export const sessionId = (host, id) => (text(id) ? JSON.stringify([host ?? null, id]) : null);
 export const deskKey = (host, agent) => {
@@ -24,7 +24,7 @@ const computerName = (ps, id) => {
   return parseSelector(selector) ?? 'name not known';
 };
 
-export function sourceRow(name, source, interval, now, complete) {
+function sourceRow(name, source, interval, now, complete) {
   const { lastGoodAt, failed } = source;
   const age = now - lastGoodAt;
   const old = lastGoodAt !== null && (failed || age < 0 || age > 3 * interval);
@@ -53,10 +53,6 @@ export function readSources(raw, nowMs) {
   const ps = raw.agents.data ?? {};
   const omitted = list(ps.hostScope?.omittedHostIds);
   const omittedNames = omitted.map((id) => computerName(ps, id));
-  const omittedSet = new Set(omittedNames);
-  // Each entry is a computer: { name }.
-  const unreachable = list(raw.bots.data?.unreachable).map((host) => text(host?.name) ?? 'name not known');
-  const unreachableSet = new Set(unreachable);
   // A reply that does not say it is complete is not complete.
   const psCut = raw.agents.data !== null && (ps.truncated !== false || !Array.isArray(ps.hostScope?.omittedHostIds));
   const botsCut = raw.bots.data !== null && !Array.isArray(raw.bots.data.unreachable);
@@ -67,17 +63,19 @@ export function readSources(raw, nowMs) {
   const botsSource = sourceRow('bots', raw.bots, INTERVALS.bots, nowMs, !botsCut);
   const botsComplete = botsSource.ok && !botsCut;
 
-  // When a newer, complete local read no longer omits a computer, drop it from stale cached unreachable.
-  const dropStaleUnreachable = agentsSource.ok && !psCut
-    && raw.bots.lastGoodAt !== null && raw.agents.lastGoodAt > raw.bots.lastGoodAt;
-  const activeUnreachable = dropStaleUnreachable ? unreachable.filter((name) => omittedSet.has(name)) : unreachable;
+  // Each entry is a computer: { name }. The one rule for a removed computer: the cached bot list counts
+  // only for the paired computers of the last complete local read (raw.paired, not set before that read).
+  const unreachable = list(raw.bots.data?.unreachable).map((host) => text(host?.name) ?? 'name not known')
+    .filter((name) => raw.paired?.has(name) ?? true);
+  const unreachableSet = new Set(unreachable);
 
   const rawHosts = raw.hosts ?? {};
-  const hostNames = [...new Set([...omittedNames, ...activeUnreachable, ...Object.keys(rawHosts)])];
+  const hostNames = [...new Set([...omittedNames, ...unreachable, ...Object.keys(rawHosts)])];
   const hostEntries = hostNames.map((name) => hostEntry(name, own(rawHosts, name), nowMs, unreachableSet.has(name)));
   const unreadHosts = new Set(hostEntries.filter((h) => !h.isRead).map((h) => h.name));
-  // A read computer still listed in cached unreachable has no bots in the cached bot list yet.
-  const staleUnreachable = hostEntries.some((h) => h.isRead && unreachableSet.has(h.name));
+  // A read computer that is in cached unreachable, or that was paired after the last bot list read,
+  // has no bots in the cached bot list yet.
+  const botsBehind = hostEntries.some((h) => h.isRead && (unreachableSet.has(h.name) || own(rawHosts, h.name)?.listed === false));
 
   const itemEntry = (host, bot, source) => {
     const data = list(source.data);
@@ -121,7 +119,7 @@ export function readSources(raw, nowMs) {
     botsComplete,
     hostEntries,
     unreadHosts,
-    staleUnreachable,
+    botsBehind,
     allItemSources,
     itemByBot,
     items,

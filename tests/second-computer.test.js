@@ -88,11 +88,10 @@ test('unreachable vs good current read: "off" wins over old data, good current r
   assert.equal(fresh.waitingComplete, false, 'stale unreachable means its bots and items are not in bot list yet');
 });
 
-test('removed computer in stale cached unreachable is dropped when a newer complete local read no longer omits it', () => {
+test('removed computer in stale cached unreachable is dropped when it is not in the paired list', () => {
   const input = raw({ worktrees: [home()], bots: ['Keeper'] });
-  input.agents.lastGoodAt = NOW;
-  input.bots.lastGoodAt = NOW - 16000;
   input.bots.data.unreachable = [{ name: OTHER }];
+  input.paired = new Set(); // the collector: the last complete local read names no paired computer
   const model = build(input);
   assert.deepEqual(hostRows(model), []);
   assert.deepEqual([model.departmentsComplete, model.waitingComplete, model.partial], [true, true, false]);
