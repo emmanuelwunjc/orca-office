@@ -174,6 +174,7 @@ progress::-webkit-progress-value { background: var(--color-accent); }
 .close { align-self: start; font: inherit; font-size: var(--text-mini); padding: var(--space-3xs) var(--space-2xs); color: var(--color-ink); background: var(--color-paper); border: var(--hair) solid var(--color-wood-dark); border-radius: var(--radius); cursor: pointer; }
 .close:focus-visible { outline: var(--ring) dashed var(--color-ink); }
 .card[data-sheet] { inset: auto 0 0 0; width: 100%; max-height: var(--peek); border-radius: var(--radius) var(--radius) 0 0; }
+.card[data-edge="top"] { inset: 0 0 auto 0; border-radius: 0 0 var(--radius) var(--radius); }
 #tie { position: fixed; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
 #tie path { fill: none; stroke: var(--color-ink); stroke-width: var(--rim); stroke-linejoin: round; }
 
