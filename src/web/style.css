@@ -7,19 +7,18 @@
   --color-desk: oklch(90.5% .022 75); --color-metal: oklch(82% .008 80); --color-tone: oklch(76% .035 75); --color-line: oklch(42% .03 55);
   --color-red: oklch(50% .19 27); --color-red-bg: oklch(92% .05 27); --color-on-alert: oklch(99% .005 80);
   --color-yellow: oklch(46% .055 75); --color-green: oklch(44% .06 150); --color-gray: oklch(45% .012 60);
-  --color-yellow-bg: oklch(94% .015 80); --color-green-bg: oklch(94% .015 80); --color-gray-bg: oklch(94% .015 80);
   --color-accent: oklch(56% .045 220);
   /* Department lines, by place in the list. "Not sure" has no chroma. */
   --color-dept-0: oklch(60% .065 280); --color-dept-1: oklch(60% .065 65); --color-dept-2: oklch(60% .065 25);
   --color-dept-3: oklch(60% .065 200); --color-dept-4: oklch(60% .065 110); --color-dept-5: oklch(60% .065 145);
   --color-dept-6: oklch(60% .065 235); --color-dept-7: oklch(60% .065 330); --color-dept-8: oklch(60% .065 170);
   --color-dept-none: oklch(60% 0 0);
-  --color-dog-fur: oklch(69% .105 58); --color-dog-shade: oklch(61% .09 52); --color-dog-cream: oklch(95% .04 85); --color-dog-line: oklch(29% .05 45);
+  --color-dog-fur: oklch(69% .105 58); --color-dog-cream: oklch(95% .04 85); --color-dog-line: oklch(29% .05 45);
   --color-dog-nose: oklch(19% .01 50); --color-dog-tongue: oklch(73% .13 15); --color-dog-paper: oklch(98.5% .005 85);
   --font-body: "Avenir Next", "Avenir", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
   --text: .9375rem; --text-small: .875rem; --text-mini: .8125rem; --text-title: 1.25rem; --text-head: 1rem;
   --space-3xs: .25rem; --space-2xs: .5rem; --space-xs: .75rem; --space-sm: 1rem;
-  --radius: .5rem; --peek: 32dvh; --bar-width: 14rem;
+  --radius: .5rem; --peek: 32dvh; --bar-width: 14rem; --side: 18.75rem;
   --dog: 1.5rem; --desk: 6.875rem; --prop: 2.5rem; --plant: 1.5rem; --pane: 2.125rem; --door: 2.5rem;
   --frame: .375rem; --partition: .25rem; --corridor: .375rem; --ring: .2rem; --hair: 1px; --rim: 2px; --bar: .5rem; --board: 1.75rem;
   --coffee: 14rem; --card: 28rem; --card-gap: .5rem; /* the card, and its distance from a desk or a sign */
@@ -35,7 +34,7 @@ ul { list-style: none; }
 .sr { position: absolute; width: var(--hair); height: var(--hair); overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 /* Top to bottom: header line, waiting band, office. The page scrolls. */
-#app { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--corridor); padding: var(--space-3xs) var(--space-sm) var(--space-sm); }
+#app { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--corridor); padding: var(--space-3xs) var(--space-sm) var(--space-2xs); }
 header:not(.sign) { display: flex; flex-wrap: wrap; gap: var(--space-xs); align-items: baseline; justify-content: space-between; }
 [data-part="head"] { flex: 1; display: flex; flex-wrap: wrap; gap: var(--space-xs); align-items: baseline; }
 [data-part="head"] [data-key="head"] { margin-inline-start: auto; }
@@ -56,6 +55,7 @@ header:not(.sign) { display: flex; flex-wrap: wrap; gap: var(--space-xs); align-
 
 /* The office: a light wood frame, the top wall, then the rooms. */
 .floor { min-width: 0; border: var(--frame) solid var(--color-wall); border-radius: var(--radius); background: var(--color-hall); }
+.floor:not(:has([data-key])) { display: none; }
 .topwall { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2xs); padding: var(--space-3xs) var(--space-xs); background: var(--color-backwall); }
 [data-part="projects"] { flex: 1; display: flex; flex-wrap: wrap; gap: var(--space-3xs) var(--space-sm); }
 .bar { flex: 0 1 var(--bar-width); font-size: var(--text-small); }
@@ -70,7 +70,7 @@ progress::-webkit-progress-value { background: var(--color-accent); }
 .pane .sun, .pane .moon { fill: var(--color-wood); stroke: var(--color-line); }
 
 /* Rooms: the gaps between them are the corridor. Empty rooms stand in a side column. */
-.rooms { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; gap: var(--corridor); padding-block-start: var(--corridor); }
+.rooms { display: grid; grid-template-columns: minmax(0, 1fr); grid-auto-columns: fit-content(var(--side)); align-items: start; gap: var(--corridor); padding-block-start: var(--corridor); }
 .rooms .shut { grid-column: 2; grid-row: 1; display: grid; gap: var(--corridor); align-content: start; }
 .open { display: flex; flex-wrap: wrap; align-items: stretch; gap: var(--corridor); }
 .room { position: relative; flex: 1 0 auto; max-width: 100%; min-width: 0; display: flex; flex-direction: column; gap: var(--space-3xs); padding: var(--space-3xs) var(--space-2xs); border: var(--partition) solid var(--color-wall); border-radius: var(--radius);
@@ -100,7 +100,6 @@ progress::-webkit-progress-value { background: var(--color-accent); }
 .room.empty .sign { flex-wrap: wrap; border: 0; border-inline-start: var(--partition) solid var(--dept); padding: 0 0 0 var(--space-2xs); }
 .room.empty::after { display: none; }
 .faded { opacity: .5; }
-.shut h3 { max-width: 20ch; }
 
 /* A desk, top to bottom: state mark and word, the dog, the title. */
 .desk { min-width: 0; display: flex; flex-direction: column; align-items: center; gap: var(--hair); padding: var(--space-3xs); font: inherit; line-height: 1.2; color: var(--color-ink); text-align: center; background: var(--color-surface); border: var(--rim) solid var(--color-desk); border-radius: var(--radius); cursor: pointer; }
@@ -114,10 +113,10 @@ progress::-webkit-progress-value { background: var(--color-accent); }
 .task { max-width: 100%; font-weight: 700; font-size: var(--text); line-height: 1.2; }
 .task.long { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; padding-inline: var(--space-2xs); }
 .name { max-width: 100%; margin-block-start: auto; color: var(--color-soft); font-size: var(--text-mini); line-height: 1.2; }
-.red { --c: var(--color-red); --bg: var(--color-red-bg); }
-.yellow { --c: var(--color-yellow); --bg: var(--color-yellow-bg); }
-.green { --c: var(--color-green); --bg: var(--color-green-bg); }
-.gray { --c: var(--color-gray); --bg: var(--color-gray-bg); }
+.red { --c: var(--color-red); }
+.yellow { --c: var(--color-yellow); }
+.green { --c: var(--color-green); }
+.gray { --c: var(--color-gray); }
 .done { --c: var(--color-soft); }
 .none { --c: var(--color-soft); }
 [data-hue="0"] { --dept: var(--color-dept-0); }
@@ -131,12 +130,12 @@ progress::-webkit-progress-value { background: var(--color-accent); }
 [data-hue="8"] { --dept: var(--color-dept-8); }
 [data-hue="none"] { --dept: var(--color-dept-none); }
 
-/* An old page: desks are gray and say "Not known". A desk that waits stays red. */
+/* An old page: the mark and the drawing of a desk lose their color. Waiting (red) and finished desks do not change. */
 .mark.was, .sign .was { display: none; }
 #app[data-old] .tally { display: none; }
 #app[data-old] .sign .now, #app[data-old] [data-key="agents"] { display: none; }
 #app[data-old] .sign .was { display: inline; }
-#app[data-old] :is(.desk, .detail):not(.red, .done) { --c: var(--color-gray); --bg: var(--color-gray-bg); }
+#app[data-old] :is(.desk, .detail):not(.red, .done) { --c: var(--color-gray); }
 #app[data-old] :is(.desk, .detail):not(.red, .done) .scene { filter: grayscale(1); }
 #app[data-old] :is(.desk, .detail):not(.red, .done) .mark { display: none; }
 #app[data-old] :is(.desk, .detail):not(.red, .done) .mark.was { display: inline; }
