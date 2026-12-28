@@ -241,7 +241,7 @@ test('the model has the expected data shape, key for key', () => {
     progress: { Lighthouse: JSON.stringify({ done: 1, total: 2, updatedAt: new Date(NOW).toISOString() }) },
   }));
   const keys = (o) => Object.keys(o).join();
-  assert.equal(keys(model), 'error,readAt,waitingComplete,departmentsComplete,ticketPrefixes,waiting,projects,departments,homeDesks,corner,coffee,partial,rooms,sources');
+  assert.equal(keys(model), 'error,readAt,waitingComplete,departmentsComplete,ticketPrefixes,waiting,waitingSoon,projects,departments,homeDesks,corner,coffee,partial,rooms,sources');
   assert.equal(keys(model.waiting[0]), 'key,project,text,since,from,by');
   assert.equal(keys(model.projects[0]), 'name,known,state,done,total,unit,goal,updatedAt,old');
   assert.equal(keys(model.departments[0]), 'name,working,status,desks');

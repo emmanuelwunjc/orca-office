@@ -184,7 +184,7 @@ test('fragment in zh localizes header, rooms, badges, corners, projects, window,
   const text = plain(html);
 
   assert.ok(text.includes(ZH.fiveAgents), text);
-  assert.ok(text.includes(`\u25a0 1 ${ZH.waits} \u25b2 1 ${ZH.quiet} \u25cb 0 ${ZH.unknown} \u25cf 3 ${ZH.works}`), text);
+  assert.ok(text.includes(`\u25a0 2 ${ZH.waits} \u25b2 1 ${ZH.quiet} \u25cb 0 ${ZH.unknown} \u25cf 3 ${ZH.works}`), text);
   assert.match(text, new RegExp(`${ZH.dataFrom}\\d\\d:\\d\\d${ZH.period}`));
   assert.ok(text.includes(ZH.waitsTwo), text);
   assert.ok(text.includes(ZH.asked12), text);

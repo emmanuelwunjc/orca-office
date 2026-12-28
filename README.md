@@ -145,7 +145,7 @@ Then delete the `orca-office` folder.
 | File | Job |
 |---|---|
 | `src/collect.js` | Runs the Orca commands, reads the local files, keeps the last good reply |
-| `src/model.js`, `src/sources.js` | Raw data, config and time give the panel model; `sources.js` normalizes paired computers and bot identity |
+| `src/model.js`, `src/sources.js`, `src/card-text.js` | Raw data, config and time give the panel model; `sources.js` normalizes paired computers and bot identity; `card-text.js` cuts a text of an agent to one line |
 | `src/render.js` | The model gives escaped HTML and the CSS |
 | `plugin/`, `orca-plugin.json` | The sidebar panel |
 | `src/web/server.js`, `key.js`, `main.js` | The web server and its key |
