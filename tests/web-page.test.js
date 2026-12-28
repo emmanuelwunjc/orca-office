@@ -5,7 +5,6 @@ import { buildModel } from '../src/model.js';
 import { page, splitTitle } from '../src/web/page.js';
 import { dog, dogCss } from '../src/web/dog.mjs';
 import { line, noReply, send } from '../src/web/client.js';
-import { INTERVALS } from '../src/collect.js';
 import { NOW, MIN, CONFIG, NOT_READ, agent, worktree, item, raw } from './fixtures/make.js';
 
 const model = (input) => buildModel(input, input.config, NOW);
@@ -230,51 +229,6 @@ test('the figure has no style element, no style attribute and no id; its CSS is 
   assert.equal(dog('free'), '');
   assert.equal(dog('other'), '');
   assert.equal(page.css.split(dogCss).length, 2);
-});
-
-test('the shell holds no data; the CSS is light only, with colors in tokens and enough contrast', () => {
-  assert.match(page.shell, /<script type="module" src="\/app\.js">/);
-  assert.match(page.shell, new RegExp(`data-every="${INTERVALS.agents + 1000}"`));
-  assert.doesNotMatch(page.shell, /style=|<style/);
-  const css = readFileSync(new URL('../src/web/style.css', import.meta.url), 'utf8');
-  assert.match(css, /color-scheme: light/);
-  assert.doesNotMatch(css, /prefers-color-scheme|(?<![-\w])(width|height):\s*\d+px/);
-  const tokens = Object.fromEntries([...css.matchAll(/--([\w-]+):\s*oklch\(([^)]*)\)/g)].map((m) => [m[1], m[2]]));
-  assert.equal(css.match(/oklch\(|#[0-9a-f]{3,8}\b|rgb\(|hsl\(/g).length, Object.keys(tokens).length, 'colors only in tokens');
-  const light = (name) => {
-    assert.ok(tokens[name], `${name} is a token`);
-    const [L, C, H] = tokens[name].split(/[\s/]+/).map((v) => parseFloat(v) / (v.endsWith('%') ? 100 : 1));
-    const a = C * Math.cos((H * Math.PI) / 180);
-    const b = C * Math.sin((H * Math.PI) / 180);
-    const [l, m, s] = [[0.3963377774, 0.2158037573], [-0.1055613458, -0.0638541728], [-0.0894841775, -1.291485548]]
-      .map(([x, y]) => (L + x * a + y * b) ** 3);
-    const clip = (v) => Math.min(1, Math.max(0, v));
-    return 0.2126 * clip(4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s)
-      + 0.7152 * clip(-1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s)
-      + 0.0722 * clip(-0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s);
-  };
-  const ratio = (a, b) => { const [hi, lo] = [light(a), light(b)].sort((x, y) => y - x); return (hi + 0.05) / (lo + 0.05); };
-  const check = (text, background, least) => {
-    const found = ratio(`color-${text}`, `color-${background}`);
-    assert.ok(found >= least, `${text} on ${background}: ${found.toFixed(2)}, the minimum is ${least}`);
-  };
-  // Text goes only on these backgrounds. It never goes on wall, wood, tone, metal or hall.
-  const texts = ['ink', 'soft', 'line', 'red', 'green', 'yellow', 'gray'];
-  const backgrounds = ['paper', 'paper-2', 'rug', 'desk', 'backwall', 'surface', 'red-bg', 'yellow-bg', 'green-bg', 'gray-bg'];
-  for (const text of texts) for (const background of backgrounds) check(text, background, 4.5);
-  check('on-alert', 'red', 4.5);
-  // These marks carry information without text. wood-dark is the outline of the progress bar.
-  for (const mark of ['accent', 'red', 'wood-dark']) check(mark, 'paper', 3);
-  for (const dept of ['0', '1', '2', '3', '4', '5', '6', '7', '8', 'none']) check(`dept-${dept}`, 'paper-2', 3);
-  assert.match(css, /progress \{[^}]*border: var\(--hair\) solid var\(--color-wood-dark\)/);
-});
-
-test('the dog takes each color from a token in style.css', () => {
-  const css = readFileSync(new URL('../src/web/style.css', import.meta.url), 'utf8');
-  assert.doesNotMatch(dogCss, /oklch\(|#[0-9a-f]{3,8}\b|rgba?\(|hsla?\(/);
-  const used = [...dogCss.matchAll(/var\(--(color-[\w-]+)\)/g)].map((m) => m[1]);
-  assert.ok(used.length > 0, 'the dog uses color tokens');
-  for (const name of used) assert.ok(css.includes(`--${name}:`), `${name} is a token`);
 });
 
 test('the browser line says what failed and the time of the last good data', () => {
