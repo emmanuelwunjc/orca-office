@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { buildModel } from '../src/model.js';
 import { page, splitTitle } from '../src/web/page.js';
 import { dog, dogCss } from '../src/web/dog.mjs';
-import { line, noReply, send } from '../src/web/client.js';
+import { line, noReply, send } from '../src/web/poller.mjs';
 import { NOW, MIN, CONFIG, NOT_READ, agent, worktree, item, raw } from './fixtures/make.js';
 
 const model = (input) => buildModel(input, input.config, NOW);

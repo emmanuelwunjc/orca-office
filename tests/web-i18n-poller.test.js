@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createLangPoller, line } from '../src/web/client.js';
+import { createLangPoller, line } from '../src/web/poller.mjs';
 import { readLang, writeLang } from '../src/web/i18n.mjs';
 import { NOW } from './fixtures/make.js';
 

@@ -80,11 +80,12 @@ test('the static parts hold no data and start no read; each reply has the safety
     await r.get('/app.css', {}),
     await r.get('/app.js', {}),
     await r.get('/tie.mjs', {}),
+    await r.get('/poller.mjs', {}),
     await r.get('/i18n.mjs', {}),
     await r.get('/i18n-dict.mjs', {}),
   ];
   assert.deepEqual(replies.map((x) => [x.status, x.headers['content-type'].split(';')[0]]),
-    [[200, 'text/html'], [200, 'text/css'], [200, 'text/javascript'], [200, 'text/javascript'], [200, 'text/javascript'], [200, 'text/javascript']]);
+    [[200, 'text/html'], [200, 'text/css'], [200, 'text/javascript'], [200, 'text/javascript'], [200, 'text/javascript'], [200, 'text/javascript'], [200, 'text/javascript']]);
   assert.deepEqual(r.calls, []);
   replies.push(await r.get(), await r.get('/x'), await r.get('/data', {}));
   for (const { headers, body } of replies) {
@@ -95,7 +96,7 @@ test('the static parts hold no data and start no read; each reply has the safety
     assert.equal(headers['access-control-allow-origin'], undefined);
     assert.ok(!(JSON.stringify(headers) + body).includes(KEY));
   }
-  assert.ok(replies.slice(0, 6).every((x) => !x.body.includes('Add the print layout')));
+  assert.ok(replies.slice(0, 7).every((x) => !x.body.includes('Add the print layout')));
   assert.deepEqual(r.logs, []);
 });
 

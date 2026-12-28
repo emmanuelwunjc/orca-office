@@ -1,6 +1,7 @@
 // The check script of the card and its line. It runs in the browser, on the demo page:
 //   npx -y agent-browser eval "$(cat tests/card-lines.browser.js)"
 // It opens the card of each desk and counts what the browser draws.
+// `sheetOverDesk` names the desks that their bottom sheet covers, with the desk in the middle and at the bottom.
 (async () => {
   const wait = () => new Promise((ok) => setTimeout(ok, 60));
   const rect = (node) => node.getBoundingClientRect();
@@ -21,7 +22,7 @@
     return found;
   };
   if (!document.querySelector('.desk')) return { fault: 'no desks on the page' };
-  const report = { window: `${innerWidth}x${innerHeight}`, desks: 0, lines: 0, sheets: 0, noLine: [], crossing: [], covered: [], notOnDesk: [], notSelected: [] };
+  const report = { window: `${innerWidth}x${innerHeight}`, desks: 0, lines: 0, sheets: 0, noLine: [], crossing: [], covered: [], notOnDesk: [], notSelected: [], sheetOverDesk: [] };
   for (const key of [...document.querySelectorAll('.desk')].map((d) => d.dataset.key)) {
     const desk = document.querySelector(`.desk[data-key="${CSS.escape(key)}"]`);
     const title = desk.querySelector('.task').textContent;
@@ -49,6 +50,11 @@
       report.noLine.push({ title, reason: sheet ? `bottom sheet: ${sheet}` : 'no line and no bottom sheet' });
     }
     if (!sheet && [...document.querySelectorAll('.desk, .sign')].some((node) => over(rect(card), rect(node)))) report.covered.push(title);
+    const hidden = () => card.dataset.sheet && over(rect(card), rect(desk));
+    const inMiddle = hidden();
+    desk.scrollIntoView({ block: 'end' });
+    await wait();
+    if (inMiddle || hidden()) report.sheetOverDesk.push(title);
     card.querySelector('.close').click();
     await wait();
   }

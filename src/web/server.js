@@ -1,4 +1,4 @@
-// The office web server: seven GET paths on 127.0.0.1. Orca is read only when /data has the key.
+// The office web server: eight GET paths on 127.0.0.1. Orca is read only when /data has the key.
 import { createServer } from 'node:http';
 import { timingSafeEqual } from 'node:crypto';
 import { buildModel } from '../model.js';
@@ -14,7 +14,7 @@ const HEADERS = Object.freeze({
 const HTML = 'text/html; charset=utf-8';
 const PLAIN = 'text/plain; charset=utf-8';
 
-// `page` is { shell, css, js, tie, i18n, i18nDict, fragment(model, lang) }.
+// `page` is { shell, css, js, tie, poller, i18n, i18nDict, fragment(model, lang) }.
 export function createOfficeServer({ collector, page, now = Date.now, port, key, log = console.error }) {
   if (!key) throw new Error('a key is necessary'); // an empty key would match a request with no header
   const secret = Buffer.from(key);
@@ -23,6 +23,7 @@ export function createOfficeServer({ collector, page, now = Date.now, port, key,
     ['/app.css', ['text/css; charset=utf-8', page.css]],
     ['/app.js', ['text/javascript; charset=utf-8', page.js]],
     ['/tie.mjs', ['text/javascript; charset=utf-8', page.tie]], // app.js imports it
+    ['/poller.mjs', ['text/javascript; charset=utf-8', page.poller]], // app.js imports it
     ['/i18n.mjs', ['text/javascript; charset=utf-8', page.i18n]], // app.js imports it
     ['/i18n-dict.mjs', ['text/javascript; charset=utf-8', page.i18nDict]], // i18n.mjs imports it
   ]);

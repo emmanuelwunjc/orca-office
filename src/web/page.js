@@ -234,6 +234,7 @@ export const page = Object.freeze({
   css: `${file('./style.css')}${dogCss}\n`,
   js: file('./client.js'),
   tie: file('./tie.mjs'),
+  poller: file('./poller.mjs'),
   i18n: file('./i18n.mjs'),
   i18nDict: file('./i18n-dict.mjs'),
   fragment,
