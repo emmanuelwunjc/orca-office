@@ -103,10 +103,10 @@ function office(model, desks, lang) {
     + (shut.length ? `<div class="shut" data-key="shut">${shut.map(draw).join('')}</div>` : '');
 }
 
-// Desks per state. Not shown when the read is not complete.
-function tally(desks, lang) {
+// Desks per state, and each thing that waits. Not shown when the read is not complete.
+function tally(desks, waits, lang) {
   const counts = ORDER.filter((status) => status !== 'done').map((status) => {
-    const count = desks.filter((d) => d.status === status).length;
+    const count = status === 'red' ? waits : desks.filter((d) => d.status === status).length;
     const cls = count ? status : 'none';
     return `<span class="mark ${cls}"><span aria-hidden="true">${SYMBOLS[status]}</span> ${count} ${stateLabel(status, lang)}</span>`;
   });
@@ -204,7 +204,7 @@ export function fragment(model, rawLang = 'en') {
     `<div data-from="head" data-at="${agentsAt ?? ''}">`,
     error === null ? '' : `<p class="error" data-key="error">${esc(configError(error, lang))}</p>`,
     count ? `<p class="meta" data-key="agents">${count}</p>` : '',
-    known && departmentsComplete ? tally(desks, lang) : '',
+    known && departmentsComplete ? tally(desks, waiting.length + model.waitingSoon, lang) : '',
     `<p class="meta" data-key="head">${head}</p></div>`,
     `<h2 data-from="count"><span data-key="count">${waitHeading(waiting.length, model.waitingComplete, lang)}</span></h2>`,
     `<ul data-from="waits">${waiting.map((row) => waitRow(row, readAt, model.ticketPrefixes, lang, fromByKey)).join('')}</ul>`,

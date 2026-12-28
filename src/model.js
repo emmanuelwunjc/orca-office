@@ -1,12 +1,11 @@
 // Pure function: raw data, config and time give the panel model.
+import { firstLine, noMarks, LINE_BREAK } from './card-text.js';
 import { deskKey, paneId, readSources, sessionId } from './sources.js';
 
 const MINUTE = 60000;
 const DAY = 24 * 60 * MINUTE;
 const WAIT_MS = MINUTE;
 const RANK = ['red', 'yellow', 'gray', 'green'];
-const LINE_BREAK = /[\r\n\u2028\u2029]/;
-const CARD_TEXT = 160; // characters
 const FINISHED = 60 * MINUTE; // the coffee corner
 const COFFEE_TITLES = 3;
 const NOT_A_REQUEST = /^\s*(<|────)/; // markup, or a relay header
@@ -82,20 +81,6 @@ function homeWork(host, ownerId, agent, open, fresh, atWork) {
     if (request) return work('request', request);
   }
   return fresh.has(ownerId) ? work('none', 'No open work') : work('unknown', 'Work not known');
-}
-
-// A code span, or a pair of ** or __ around words. A name such as a_b, 2*3 or __init__.py has no such pair.
-const MARKS = /`([^`]*)`|(?<![\w*])(\*\*|__)(?=\S)(.+?)(?<=\S)\2(?![\w*]|\.\w)/g;
-// A line with no Markdown marks: a heading mark at its start, pairs around words, and backticks.
-const noMarks = (line) => line.replace(/^#{1,6}\s+/, '')
-  .replace(MARKS, (all, code, mark, words) => code ?? words).replace(/`/g, '');
-
-// The first line of a text of an agent, at most 160 characters. It is outside text and can be private.
-// `clean` runs before the cut, so the cut never leaves one half of a pair. It reads at most 10 times the cut,
-// so a very long line costs little.
-function firstLine(value, clean = (line) => line) {
-  const [first] = (text(value)?.trim() ?? '').split(LINE_BREAK);
-  return text([...clean(first.trim().slice(0, 10 * CARD_TEXT)).trim()].slice(0, CARD_TEXT).join(''));
 }
 
 // The bot of a worker, and whether its parent is the home chat of that bot.
@@ -227,6 +212,8 @@ export function buildModel(raw, rawConfig, nowMs) {
   const needsYou = items.filter((i) => i.status === 'needs_you' && !snoozed(i, nowMs));
   const matchesItem = (e, item) => text(e.agent.orcaSessionId) !== null && e.agent.orcaSessionId === item.chat?.id
     && (item.host === null ? (e.host === null || e.ownerId === item.botId) : e.host === item.host);
+  const asks = unique(entries.filter((e) => waits(e.agent) && !needsYou.some((i) => matchesItem(e, i)))); // one for each session
+  const askRows = asks.map((e) => agentRow(e, nowMs)).filter(Boolean);
   const waiting = [
     ...needsYou.map((item) => ({
       key: item.host === null ? `item:${text(item.uid) ?? 'name not known'}` : `item:${encodeURIComponent(item.host)}:${text(item.uid) ?? 'name not known'}`,
@@ -236,8 +223,7 @@ export function buildModel(raw, rawConfig, nowMs) {
       from: 'item',
       by: item.bot,
     })),
-    ...entries.filter((e) => waits(e.agent) && !needsYou.some((i) => matchesItem(e, i)))
-      .map((e) => agentRow(e, nowMs)).filter(Boolean),
+    ...askRows,
   ].sort((a, b) => (a.since ?? 0) - (b.since ?? 0));
 
   const projects = (config.progress ?? []).map((entry) => projectRow(config, entry, raw.progress[entry], nowMs));
@@ -295,6 +281,7 @@ export function buildModel(raw, rawConfig, nowMs) {
     departmentsComplete,
     ticketPrefixes: config.ticketPrefixes ?? [], // title codes that the web page moves to the small line
     waiting,
+    waitingSoon: asks.length - askRows.length, // for WAIT_MS or less: in the header count, not yet in `waiting`
     projects,
     departments: departmentsOf(config, entries),
     // Only the web page reads the next four. The panel does not change.
