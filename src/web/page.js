@@ -9,7 +9,7 @@ import {
   agentCount, agentsNowRow, cardLabel, coffeeMore, configError, crewCount, deptName,
   headSummary, homeFallback, inWorkText, jobFromHtml, lastReportText, moreInProgress,
   normalizeLang, onHostHtml, progressAria, progressCount, reasonText, sourceProblem,
-  splitJobFrom, stateLabel, textOf, waitHeading, waitMeta, whereSuffix,
+  splitJobFrom, stateLabel, textOf, uniqueLabel, waitHeading, waitMeta, whereSuffix,
 } from './i18n.mjs';
 
 const SYMBOLS = { red: '\u25a0', yellow: '\u25b2', gray: '\u25cb', green: '\u25cf', done: '\u2713' };
@@ -114,7 +114,7 @@ function tally(desks, waits, lang) {
 }
 
 // The card of a desk. Each part has its own key, so an update changes only the part that is new.
-function detail(desk, lang) {
+function detail(desk, used, lang) {
   const t = textOf(lang);
   const fact = (key, text) => (text ? `<p class="meta" data-key="${key}">${text}</p>` : '');
   const done = desk.status === 'done';
@@ -122,7 +122,8 @@ function detail(desk, lang) {
   const known = (value) => value !== null;
   const jobInfo = desk.jobFrom ? splitJobFrom(desk.jobFrom) : null;
   const taskHtml = desk.staticTask ? esc(desk.task) : bdi(desk.sentence);
-  return `<div class="card detail ${desk.status}" popover="manual" role="dialog" aria-label="${esc(cardLabel(desk.task, desk.project, lang))}" data-key="${esc(desk.key)}">`
+  const name = uniqueLabel(cardLabel(desk.task, desk.project, lang), used, lang);
+  return `<div class="card detail ${desk.status}" popover="manual" role="dialog" aria-label="${esc(name)}" data-key="${esc(desk.key)}">`
     + `<header data-key="head"><h2>${project(desk.project, lang)} ${marks(desk.status, lang)}</h2></header>`
     + `<button type="button" class="close" data-key="close">${t.close}</button>`
     + `<p data-key="task">${taskHtml}</p>`
@@ -166,7 +167,7 @@ function bar(row, at, lang) {
 }
 
 function taskOf(desk, prefixes, lang) {
-  const stock = homeFallback(desk.from, lang);
+  const stock = homeFallback(desk.from, lang, desk.status === 'done');
   if (stock !== null) return { task: stock, tags: [], staticTask: true };
   if (desk.sentence === null || desk.sentence === undefined) return { task: textOf(lang).noTitle, tags: [], staticTask: true };
   return { ...splitTitle(desk.sentence, prefixes), staticTask: false };
@@ -200,6 +201,7 @@ export function fragment(model, rawLang = 'en') {
   const count = !known ? t.noDataYet : departmentsComplete || model.partial ? agentCount(active, model.partial, lang) : '';
   const problemList = sources.filter((s) => s.note !== null).map((s) => sourceProblem(s, clock, bdi, lang));
   const head = headSummary(problemList, readAt, clock, lang);
+  const cardNames = new Set();
   return [
     `<div data-from="head" data-at="${agentsAt ?? ''}">`,
     error === null ? '' : `<p class="error" data-key="error">${esc(configError(error, lang))}</p>`,
@@ -210,7 +212,7 @@ export function fragment(model, rawLang = 'en') {
     `<ul data-from="waits">${waiting.map((row) => waitRow(row, readAt, model.ticketPrefixes, lang, fromByKey)).join('')}</ul>`,
     `<ul data-from="projects">${projects.map((row, at) => bar(row, at, lang)).join('')}</ul>`,
     `<div data-from="window">${known && readAt !== null ? `<div data-key="pane">${windowPane(readAt, lang)}</div>` : ''}</div>`,
-    `<div data-from="details">${desks.toSorted((a, b) => (a.key < b.key ? -1 : 1)).map((d) => detail(d, lang)).join('')}</div>`,
+    `<div data-from="details">${desks.toSorted((a, b) => (a.key < b.key ? -1 : 1)).map((d) => detail(d, cardNames, lang)).join('')}</div>`,
     `<div data-from="rooms">${known ? office(model, desks, lang) : ''}</div>`,
   ].join('');
 }

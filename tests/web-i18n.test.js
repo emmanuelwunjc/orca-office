@@ -9,7 +9,7 @@ import { NOW, MIN, CONFIG, PAIRED_BOT, agent, worktree, item, raw } from './fixt
 
 const model = (input) => buildModel(input, input.config, NOW);
 const zh = (input) => page.fragment(model(input), 'zh');
-const plain = (text) => text.replace(/<\/?bdi>/g, '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ');
+const plain = (text) => text.replace(/<span class="was">[^<]*<\/span>/g, '').replace(/<\/?bdi>/g, '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ');
 const home = (over, bot = 'Keeper') => worktree([agent({ orcaSessionId: `home-${bot}`, paneKey: `pane-${bot}`, ...over })], { repo: 'home', bot, botHome: true });
 const card = (text, key) => plain(text.split('data-from="details">')[1].split('<div data-from="rooms">')[0].split(/(?=<div class="card )/).find((part) => part.includes(`data-key="${key}"`)));
 const never = { lastGoodAt: null, failed: true, data: null };

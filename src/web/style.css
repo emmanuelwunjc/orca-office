@@ -130,11 +130,14 @@ progress::-webkit-progress-value { background: var(--color-accent); }
 [data-hue="8"] { --dept: var(--color-dept-8); }
 [data-hue="none"] { --dept: var(--color-dept-none); }
 
-/* An old page: the mark and the drawing of a desk lose their color. Waiting (red) and finished desks do not change. */
+/* An old page: the mark and the drawing of a desk lose their color. Waiting (red) and finished desks do not change.
+   The waiting title then says "or more". */
 .mark.was, .sign .was { display: none; }
 #app[data-old] .tally { display: none; }
 #app[data-old] .sign .now, #app[data-old] [data-key="agents"] { display: none; }
 #app[data-old] .sign .was { display: inline; }
+.waits h2 .was { display: none; }
+#app[data-old] .waits h2 .was { display: inline; }
 #app[data-old] :is(.desk, .detail):not(.red, .done) { --c: var(--color-gray); }
 #app[data-old] :is(.desk, .detail):not(.red, .done) .scene { filter: grayscale(1); }
 #app[data-old] :is(.desk, .detail):not(.red, .done) .mark { display: none; }
