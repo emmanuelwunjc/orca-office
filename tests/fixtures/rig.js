@@ -5,7 +5,7 @@ import { NOW, CONFIG, psReply, botsReply, itemsReply, agent, worktree, item } fr
 export const PS = 'orca worktree ps --limit 2000 --json';
 export const BOTS = 'orca bot list --json';
 export const ITEMS = (bot) => `orca bot item list --bot ${bot} --status needs-you,in-progress --limit 100 --json`;
-export const plain = (text) => text.replace(/<\/?bdi>/g, '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ');
+export const plain = (text) => text.replace(/<span class="was">[^<]*<\/span>/g, '').replace(/<\/?bdi>/g, '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ');
 export const flush = () => new Promise((ok) => setTimeout(ok, 20));
 
 export function rig(replies = {}) {

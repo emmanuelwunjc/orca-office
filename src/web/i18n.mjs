@@ -61,10 +61,10 @@ export const stateLabel = (status, lang = 'en') => textOf(lang).state[status];
 export const deptName = (name, lang = 'en') => own(textOf(lang).departments, name) ?? name;
 export const roomJob = (name, lang = 'en') => own(textOf(lang).jobs, name) ?? textOf(lang).teamRoom;
 
-export function homeFallback(from, lang = 'en') {
+export function homeFallback(from, lang = 'en', done = false) {
   const t = textOf(lang);
   if (from === 'none') return t.noOpenWork;
-  if (from === 'unknown') return t.workNotKnown;
+  if (from === 'unknown') return done ? t.itemsNotCurrent : t.workNotKnown;
   return null;
 }
 
@@ -100,7 +100,9 @@ export function crewCount(n, partial, lang = 'en') {
 export const agentsNowRow = (n, partial, lang = 'en') => `${textOf(lang).agentsNow}${n}${whereSuffix(partial, lang)}`;
 export const waitHeading = (count, complete, lang = 'en') => {
   const t = textOf(lang);
-  return `${t.waitsHeading}${t.openParen}${count}${complete ? '' : t.orMore}${t.closeParen}`;
+  // A complete list carries the words hidden. style.css shows them when the page is old.
+  const more = complete ? `<span class="was">${t.orMore}</span>` : t.orMore;
+  return `${t.waitsHeading}${t.openParen}${count}${more}${t.closeParen}`;
 };
 
 export function waitMeta(isItem, mins, lang = 'en') {
@@ -113,8 +115,19 @@ export const progressCount = (done, total, unitHtml, lang = 'en') => `${done}${t
 export const progressAria = (name, done, total, lang = 'en') => `${name}${textOf(lang).colon}${done}${textOf(lang).ofWord}${total}`;
 export const cardLabel = (task, project, lang = 'en') => {
   const t = textOf(lang);
-  return `${t.deskDetails}${task}${t.comma}${project ?? t.projectNotKnown}`;
+  // One period goes. An ellipsis, ".." and a task that is only a period stay.
+  const end = task.replace(/(?<=[^.\u3002])[.\u3002]$/, '');
+  return `${t.deskDetails}${end}${t.comma}${project ?? t.projectNotKnown}`;
 };
+
+// A screen reader needs one name for each card. `used` holds the names that are taken.
+export function uniqueLabel(label, used, lang = 'en') {
+  const t = textOf(lang);
+  let name = label;
+  for (let n = 2; used.has(name); n += 1) name = `${label}${t.openParen}${n}${t.closeParen}`;
+  used.add(name);
+  return name;
+}
 
 export const reasonText = (reason, lang = 'en') => (Object.hasOwn(textOf(lang).reasons, reason) ? textOf(lang).reasons[reason] : reason);
 

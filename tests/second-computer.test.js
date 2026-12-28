@@ -10,7 +10,7 @@ const desks = (model) => model.departments.flatMap((d) => d.desks.map((desk) => 
 const hostRows = (model) => model.sources.filter((s) => s.name.startsWith('host:'));
 const home = (over, bot = 'Keeper') => worktree([agent({ orcaSessionId: `home-${bot}`, paneKey: `pane-${bot}`, ...over })], { repo: 'home', bot, botHome: true });
 const crew = (states, bot = 'Keeper') => worktree(states.map((state, i) => agent({ orcaSessionId: `${bot}-${i}`, state })), { bot });
-const plain = (text) => text.replace(/<\/?bdi>/g, '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ');
+const plain = (text) => text.replace(/<span class="was">[^<]*<\/span>/g, '').replace(/<\/?bdi>/g, '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ');
 const hhmm = (ms) => new Date(ms).toTimeString().slice(0, 5);
 const never = { lastGoodAt: null, failed: true, data: null };
 
