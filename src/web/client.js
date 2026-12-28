@@ -3,6 +3,19 @@ import { places, route, sides } from './tie.mjs';
 import { applyShell } from './i18n.mjs';
 import { createLangPoller, line, TIME_LIMIT } from './poller.mjs';
 
+// The desk that gets the focus after an update removed the element that had it. All values are desk keys.
+// A desk that is gone: the first desk after it that still exists, else the nearest one before it.
+// A corner item: the desk that had the focus last, else a different desk of the bot, else a new lead desk.
+export function nextDesk({ gone, corner = [], last, before, after, leads = [] }) {
+  const stays = (key) => after.includes(key);
+  if (gone !== undefined) {
+    const at = before.indexOf(gone);
+    return before.slice(at + 1).find(stays) ?? before.slice(0, at).reverse().find(stays);
+  }
+  if (corner.includes(last) && stays(last)) return last;
+  return corner.find(stays) ?? leads.find((key) => !before.includes(key));
+}
+
 if (typeof document !== 'undefined') {
   const app = document.getElementById('app');
   const banner = document.getElementById('line');
@@ -11,8 +24,12 @@ if (typeof document !== 'undefined') {
   const opener = new WeakMap(); // the desk that each card was opened from
   let picked = history.state?.desk; // the selected desk
   let refocus = picked; // after a reload, the selected desk gets the focus one time
+  let went; // the desk with the focus that went into the quiet corner last
+  const heading = app.querySelector('h1');
+  heading.tabIndex = -1; // it takes the focus when no desk can. It is not in the Tab order
 
   const desks = () => [...app.querySelectorAll('.desk')];
+  const keysIn = (nodes) => nodes.map((node) => node.dataset.key);
 
   const pick = () => {
     for (const desk of desks()) desk.setAttribute('aria-pressed', desk.dataset.key === picked);
@@ -29,7 +46,7 @@ if (typeof document !== 'undefined') {
   let over = null;
   let focused = null;
   let shown = null;
-  let shut = null; // the desk whose card was just closed: its focus and pointer do not open it again
+  let shut = null; // its focus and pointer do not open the card: just closed, or the focus came from an update
   let hover;
   let hovered = null;
   let frame = 0;
@@ -58,7 +75,11 @@ if (typeof document !== 'undefined') {
   const place = (card, desk) => {
     card.removeAttribute('data-sheet');
     card.style.left = card.style.top = '';
-    const sheet = (why) => { card.dataset.sheet = why; };
+    // A bottom sheet goes to the top of the window when it would be over its desk.
+    const sheet = (why) => {
+      card.dataset.sheet = why;
+      if (desk.getBoundingClientRect().bottom > card.getBoundingClientRect().top) card.style.top = '0';
+    };
     if (narrow.matches) return sheet('narrow window');
     const view = { width: document.documentElement.clientWidth, height: document.documentElement.clientHeight };
     const at = desk.getBoundingClientRect();
@@ -109,12 +130,14 @@ if (typeof document !== 'undefined') {
 
   const close = () => {
     const desk = deskOf(shown);
+    // Only a card gives up the focus. A card that opened from a pointer leaves the focus where it is.
+    const held = document.activeElement?.closest('.card') ? document.activeElement : null;
     shut = shown;
     kept = over = focused = hovered = null;
     clearTimeout(hover);
-    document.activeElement?.blur(); // else draw() keeps the card that has the focus
+    held?.blur(); // else draw() keeps the card that has the focus
     draw();
-    desk?.focus({ preventScroll: true });
+    if (held) desk?.focus({ preventScroll: true });
   };
 
   // The pointer is over the desk or card of `key`, or over none.
@@ -164,6 +187,7 @@ if (typeof document !== 'undefined') {
     const inCard = active?.closest('.card')?.dataset.key;
     const onDesk = active?.matches('.desk') ? active.dataset.key : undefined;
     const item = active?.closest('.corner li');
+    const before = keysIn(desks());
     const scrolls = [document.scrollingElement, ...app.querySelectorAll('.floor, .waits, .card')]
       .map((node) => [node, node.scrollTop]);
     const head = next.querySelector('[data-from="head"]');
@@ -179,11 +203,24 @@ if (typeof document !== 'undefined') {
     }
     // The desk of the focus can move into the corner. The focus goes with it, not to the page body.
     const gone = inCard ?? back;
-    if (gone !== undefined && !deskOf(gone)) cornerOf(gone)?.focus({ preventScroll: true });
-    // And back: the focus of a corner item goes to the desk that returns, else to the new item.
-    if (item && !app.contains(document.activeElement)) {
-      const desk = item.dataset.desks.split(' ').map(deskOf).find(Boolean);
-      (desk ?? app.querySelector(`.corner li[data-key="${CSS.escape(item.dataset.key)}"]`))?.focus({ preventScroll: true });
+    if (gone !== undefined && !deskOf(gone) && cornerOf(gone)) {
+      went = gone;
+      cornerOf(gone).focus({ preventScroll: true });
+    }
+    // The update removed the desk, card or corner item that had the focus, and nothing took it yet.
+    const lost = inCard ?? onDesk;
+    if ((item || (lost !== undefined && !deskOf(lost))) && !app.contains(document.activeElement)) {
+      // The same corner item can be a new node. Else the focus goes to a desk.
+      const same = item && app.querySelector(`.corner li[data-key="${CSS.escape(item.dataset.key)}"]`);
+      const corner = item?.dataset.desks.split(' ') ?? [];
+      const leads = keysIn([...app.querySelectorAll('.room.lead .desk')]);
+      const key = same ? undefined : nextDesk({ gone: lost, corner, last: went, before, after: keysIn(desks()), leads });
+      // The card of a desk that did not have this focus does not open by itself.
+      if (key !== undefined && !corner.includes(key)) {
+        shut = key;
+        focused = null;
+      }
+      (same ?? deskOf(key) ?? heading).focus({ preventScroll: true });
     }
     for (const [node, top] of scrolls) node.scrollTop = top;
     return Number(head.dataset.at) || null;

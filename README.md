@@ -76,7 +76,7 @@ node src/web/main.js                     # start. Ctrl+C stops it
 OFFICE_PORT=4800 node src/web/main.js    # a different port
 ```
 
-The page is an office seen from above. On top, a band shows who waits for you: it is red only when something waits. Each department is a room, and each agent is a dog at a desk. A configured department other than Leads with no agent is a small "Closed" room. It says "Not known" when the read is not complete or the page is old. Hover over a desk, or focus it, to see a card with the details and a line to the desk. A click, Enter or Space keeps the card. Escape or "Close" closes it. In a narrow window the card is at the bottom, and it opens only with a click, Enter or Space. It asks for new data every 16 seconds, only while you can see it. A line at the top says when the data is old. A button in the top header switches the web page copy between English and Simplified Chinese and saves the choice in the browser (`localStorage`), while live names and titles from agents stay as written.
+The page is an office seen from above. On top, a band shows who waits for you: it is red only when something waits. Each department is a room, and each agent is a dog at a desk. A configured department other than Leads with no agent is a small "Closed" room. It says "Not known" when the read is not complete or the page is old. Hover over a desk, or focus it, to see a card with the details and a line to the desk. A click, Enter or Space keeps the card. Escape or "Close" closes it. In a narrow window, or when no free place exists, the card is a sheet at the bottom. The sheet goes to the top when it would hide its desk. In a narrow window the card opens only with a click, Enter or Space. It asks for new data every 16 seconds, only while you can see it. A line at the top says when the data is old. A button in the top header switches the web page copy between English and Simplified Chinese and saves the choice in the browser (`localStorage`), while live names and titles from agents stay as written.
 
 #### Leads, corners and card facts
 
@@ -150,6 +150,7 @@ Then delete the `orca-office` folder.
 | `plugin/`, `orca-plugin.json` | The sidebar panel |
 | `src/web/server.js`, `key.js`, `main.js` | The web server and its key |
 | `src/web/page.js`, `client.js`, `style.css` | The web page |
+| `src/web/poller.mjs` | The requests for new data and the line about old data |
 | `src/web/i18n-dict.mjs`, `i18n.mjs` | English and Simplified Chinese dictionaries and localization helpers for the web page |
 | `src/web/tie.mjs` | The place of the detail card and the path of its line |
 | `src/web/rooms.mjs` | The room job texts, the furniture, the plant and the window |
