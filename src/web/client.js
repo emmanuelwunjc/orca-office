@@ -74,11 +74,12 @@ if (typeof document !== 'undefined') {
   // Puts the card near its desk and draws the line. Without a place it is a bottom sheet.
   const place = (card, desk) => {
     card.removeAttribute('data-sheet');
+    card.removeAttribute('data-edge');
     card.style.left = card.style.top = '';
     // A bottom sheet goes to the top of the window when it would be over its desk.
     const sheet = (why) => {
       card.dataset.sheet = why;
-      if (desk.getBoundingClientRect().bottom > card.getBoundingClientRect().top) card.style.top = '0';
+      if (desk.getBoundingClientRect().bottom > card.getBoundingClientRect().top) card.dataset.edge = 'top';
     };
     if (narrow.matches) return sheet('narrow window');
     const view = { width: document.documentElement.clientWidth, height: document.documentElement.clientHeight };

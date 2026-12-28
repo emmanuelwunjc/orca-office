@@ -81,3 +81,14 @@ test('with no data, the office frame does not show', () => {
   const floor = page.shell.split('class="floor"')[1].split('id="cards"')[0];
   assert.doesNotMatch(floor, /data-key/, 'the empty shell has no key in the frame');
 });
+
+test('a bottom sheet at the top of the window has round lower corners', () => {
+  const sheet = css.search(/^\.card\[data-sheet\] \{/m);
+  const top = css.search(/^\.card\[data-edge="top"\] \{ inset: 0 0 auto 0; border-radius: 0 0 var\(--radius\) var\(--radius\); \}/m);
+  assert.ok(sheet >= 0 && top > sheet, 'the two rules have the same weight, so the top rule comes second');
+  const script = read('client.js');
+  const place = script.slice(script.indexOf('const place ='), script.indexOf('const draw ='));
+  // place() removes the mark before each measure; only sheet() sets it, and no inline top does the work.
+  assert.match(place, /card\.removeAttribute\('data-edge'\);[\s\S]*const sheet = [\s\S]*card\.dataset\.edge = 'top';/);
+  assert.doesNotMatch(place, /style\.top = '0'/);
+});
